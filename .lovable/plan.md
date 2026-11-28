@@ -1,80 +1,69 @@
-# Diagnóstico: chat web público /chat da Clara (Katsuki, empresa 38)
+# Prospecção 35/36: sem resposta automática + sugestão de resposta no campo de digitação
 
-Somente diagnóstico. Nada foi editado.
+## O que muda para você
+- Abertura (step 0) e lembretes (steps 1 a 3) ficam iguais.
+- Quando o lead responde, nenhuma mensagem sai sozinha. Os lembretes pendentes são cancelados e a conversa vai direto para atendimento humano (mesmo efeito do handoff atual, com aviso "Interessado" e etapa de interesse).
+- opt_out e wrong_person continuam só parando a cadência, sem mensagem.
+- Em /conversas, a resposta sugerida pelo método Meta Batida já aparece escrita no campo, com o selo "Sugestão do método" e os botões "Gerar outra" e "Limpar". Nada é enviado sem você clicar.
+- Cada parágrafo separado por linha em branco sai como uma mensagem separada, na ordem. Isso é simples de fazer.
 
-## O que existe hoje (confirmado nesta inspeção)
+## 1. Desligar a resposta automática (banco, SQL candidato + testes)
+Arquivo novo: `docs/prospect-no-auto-reply.sql`. Você aplica; o Lovable não aplica.
+- `private.kp_capture_reply` (gatilho em wa_messages): continua cancelando os jobs pendentes. Quando a resposta for de contato 35/36 com status 'answered', chama a nova `private.kp_handoff_direct(contact, reply)` na mesma transação e grava a resposta como `done/decision='human_direct'`, nunca como `pending`.
+- `private.kp_handoff_direct` nova: faz o que `kp_handoff_presented` faz hoje (contato 'human', `atendimento_humano=true`, `atendimento_humano_desde`, status do lead, mudança para `interested_stage_id` se estiver ativo, linha em `kp_handoffs` para o aviso), sem exigir step 4 aceito. Se a conversa já estiver com humano, só marca 'human'.
+- `private.kp_apply_reply`: para 35/36, nenhuma ação cria job. identity_confirmed, automatic, interested, response_received e declined viram handoff direto ou encerramento. opt_out e wrong_person mantêm a parada sem mensagem.
+- `private.kp_claim_reply`: passa a não devolver nada para 35/36. O n8n que consulta esse fluxo fica sem trabalho e não precisa ser alterado.
+- `private.kp_claim(kind 'reply')` e reserva de jobs: filtro fixo `step <= 3` para 35/36. Também um gatilho de proteção `BEFORE INSERT OR UPDATE` em `kp_jobs` que rejeita step >= 4 com status pending para 35/36. Assim, nenhum caminho antigo consegue recriar esses jobs.
+- Limpeza única: os jobs pendentes de steps 4/5/6 viram 'cancelled' (hoje há 1 no step 4) e as respostas em 'pending' ou 'processing' viram handoff direto.
+- Pendente de conferência antes de escrever: `kp_schedule_offer_followups`, `kp_resume_followups_native` e `kp_is_fast_resume` podem agendar step >= 4. O gatilho de proteção cobre esses casos, mas vou ajustar as funções que o fizerem.
+- Testes PGlite (`src/lib/prospect-no-auto-reply-sql.test.ts`, mesmo padrão dos testes de prospecção já existentes):
+  - Uma resposta inbound não cria job de step >= 4, cancela os pendentes e aplica o handoff (atendimento_humano, etapa e kp_handoffs).
+  - Cada ação do `kp_apply_reply` não gera job.
+  - `kp_claim_reply` e `kp_claim('reply')` ficam vazios.
+  - A inserção direta de um step 4 pendente é rejeitada.
+  - opt_out e wrong_person param sem mensagem.
+  - Steps 0 a 3 continuam sendo agendados e reservados normalmente (regressão).
 
-- **Banco:** um único projeto, `tswdxgefmhjvjwafaxjl` (`supabase/config.toml`). O modo é `external_unmanaged`, então não consigo testar com um usuário logado.
-- **Prompts da Clara:** os ids 55 e 56 estão em `prompt_especifico`, não em `prompt`.
-  - 55 é o node "Atendimento", com cerca de 58 mil caracteres.
-  - 56 é o node "Agendamento", com cerca de 11 mil caracteres.
-  - Os dois pertencem à empresa 38.
-- **Conhecimento:** `empresa_conhecimento` da empresa 38 tem 7 itens (ids 8 a 14): grupo, cases, solução WhatsApp, planos e preços, implantação, reunião e objeções. As colunas são `titulo`, `categoria`, `conteudo` e `ordem`.
-- **Backend comercial (funções RPC já existentes):**
-  - Qualificação: `commercial_qualification_context` e `commercial_qualification_apply`.
-  - Agenda: `commercial_schedule_options`, `commercial_schedule_context` e `commercial_schedule_manage`.
-  - Campos do Hub: `commercial_hub_fields`.
-  - Follow-ups: `commercial_followup_block_reason`.
-  - Entrada de leads: `crm_ingest_site_lead(p_source_id, p_id_empresa, ..., p_telefone, p_email, p_origem, ...)`.
-- **IA no servidor:** só existe `src/lib/secretary-ai.server.ts`, que chama a OpenAI direto com `OPENAI_API_KEY`. Não há chat nem sessão pública.
-- **Rotas públicas atuais:** `src/routes/api/public/` tem apenas `gloria-leads.ts`, `pulse-funil-ia.ts` e `secretary/interpret.ts`. Nenhuma delas tem limite de requisições.
-- **Avatar da Clara:** não encontrei no projeto nem no storage. Nenhum arquivo com "clara" no nome, e `imagens` não tem registros da empresa 38. Você precisa enviar a imagem.
-- **Histórico atual:** fica em `n8n_chat_conversas`, que é ligada ao WhatsApp (número, `wa_*`). Não serve para o chat web.
+## 2. Sugestão de resposta
+Tabela nova `public.prospect_reply_suggestions` (no mesmo SQL candidato), com as colunas id, lead_id, id_empresa, inbound_message_id, suggestion_text, model, status (ready/used/discarded/superseded/error), created_at, used_at. Unique (inbound_message_id, id) e índice (lead_id, created_at desc). Leitura e atualização só para quem acessa o lead (`crm_can_access_lead`), com GRANTs e RLS. A gravação é feita só pelo servidor.
 
-## Pontos ainda não confirmados (são o primeiro passo da implementação)
+Como a sugestão é gerada (sem trigger + edge function, já que o projeto não usa edge functions):
+- Sob demanda, por uma server function autenticada `getProspectSuggestion(leadId)`. Ao abrir a conversa, ou quando chega uma nova inbound pelo polling atual da tela:
+  - se já existe sugestão para a última inbound, a função a devolve;
+  - se não existe, ela gera a sugestão e salva.
+- "Gerar outra" usa `regenerateProspectSuggestion`, que marca a anterior como superseded.
+- Isso evita gastar com leads que ninguém abre e não depende do n8n. A limitação é que a geração acontece ao abrir a conversa, com 3 a 6 segundos de espera e o selo "Gerando sugestão…".
+- Alternativa, se você preferir pronta antes de abrir: um job no banco disparado pelo gatilho e consumido por uma rota agendada. Isso é mais complexo e custa em todas as respostas.
+- A sugestão só é mostrada quando é mais recente que a última mensagem humana enviada e a lead pertence às empresas 35/36.
+- Contexto: histórico completo de `wa_messages` da conversa, em ordem, com papéis certos. Áudio entra com a transcrição, se a coluna já existir (vou conferir). Se não existir, entra "[áudio sem transcrição]". Também entram o nome da empresa do lead e o nome do lead.
+- Prompt: arquivo `src/lib/prospect-suggestion-prompt.ts` com o playbook Meta Batida completo, fácil de editar. Opcionalmente, uma linha em `prompt_especifico` por empresa pode substituir o arquivo.
+- Pós-processamento obrigatório no servidor:
+  - remover travessões (— e –) e emojis;
+  - bloquear "faz sentido?", "fico à disposição", "rapidinho" e "30 minutos" usados como justificativa;
+  - no máximo 3 balões;
+  - se algo bloqueado aparecer, o servidor gera de novo uma vez; se continuar, a frase é removida.
+- Envio: o botão Enviar divide o texto por linha em branco e manda as mensagens em sequência pela rota de envio atual, esperando cada uma terminar. Se uma falhar, as seguintes não são enviadas e o texto que faltou volta para o campo. Ao enviar, a sugestão fica como `used`.
 
-1. **Telefone em `crm_ingest_site_lead`:** não sei se a função aceita telefone nulo, nem se ela ou os gatilhos de `crm_leads`/`lead` enfileiram WhatsApp ou follow-up. Os candidatos são `crm_enqueue_new_lead_if_enabled`, `crm_enqueue_fila_lead_if_enabled` e `crm_enqueue_external_dispatch`. A consulta via information_schema não mostrou os gatilhos, então preciso ler `pg_trigger` e o corpo das funções.
-2. **Lead sem telefone nas funções comerciais:** não sei se `commercial_qualification_*` e `commercial_schedule_*` funcionam assim, nem se dependem de `wa_*` ou `conversation_key`.
-3. **Origem do prompt em produção:** preciso confirmar como o fluxo atual do WhatsApp monta o prompt final. Pode ser 55 mais conhecimento, com 56 entrando na etapa de agendamento. A ideia é reproduzir a mesma montagem, não aproximar.
+## Modelo e custo
+- O projeto já usa OpenAI do lado do servidor (`OPENAI_API_KEY`, Secretária e Clara). A sugestão de base é gpt-4.1, igual à Clara.
+- Custo estimado por sugestão, com cerca de 4 mil tokens de entrada (playbook + histórico) e 200 de saída: aproximadamente US$ 0,01, ou cerca de R$ 0,06. Um "Gerar outra" custa o mesmo.
+- Se preferir Lovable AI (Gemini 2.5 Flash ou GPT-5 mini), fica em cerca de US$ 0,002 por sugestão, sem chave para gerenciar.
 
-## Caminho de implementação proposto
+## Riscos
+- O n8n pode ter um caminho próprio de envio fora de `kp_claim`. O gatilho de proteção em kp_jobs bloqueia step >= 4, mas um envio direto pela API do WhatsApp fora do banco não passa por ele. Preciso que você confirme se o fluxo de resposta do n8n só usa `kp_claim_reply`/`kp_apply_reply`.
+- Todas as respostas viram humano, inclusive "ok" ou mensagens automáticas de ausência. O aviso "Interessado" vai disparar mais.
+- A IA pode errar o degrau. Por isso ela nunca envia nada sozinha.
+- O preço (R$ 1.247 + R$ 2.500) fica escrito no prompt. Se mudar, é preciso editar o arquivo.
+- Steps 4/5 já aceitos e o histórico continuam como estão.
 
-```text
-/chat (página pública) -> POST /api/public/clara-chat (servidor)
-   -> valida a sessão (token opaco em cookie httpOnly)
-   -> limite de requisições (por sessão + IP com hash)
-   -> lê prompt_especifico 55/56 + empresa_conhecimento 38 (do banco, sem cópia no código)
-   -> IA no servidor, com ferramentas que chamam as RPCs commercial_* da empresa 38
-   -> grava as mensagens no histórico web e devolve a resposta em streaming
-```
-
-1. **Banco (SQL candidato, aplicado por você):**
-   - `private.web_chat_sessions`: id, empresa 38 fixa, hash do token, `crm_lead_id` nulo até identificar o visitante, `greeted_at`, datas e IP com hash.
-   - `private.web_chat_messages`: sessão, papel, partes da mensagem e data.
-   - `private.web_chat_rate`: janela de requisições.
-   - RLS ligado, permissões revogadas e acesso só pelo `service_role`, através de funções `security definer` com `search_path=''`. O mesmo padrão da Secretária.
-2. **Sessão isolada:** o servidor gera o token e o salva no cookie `httpOnly; Secure; SameSite=Lax`. O banco guarda só o hash, e uma sessão nunca lê outra.
-3. **Histórico persistente:** formato "uma conversa por visitante". Ao recarregar, a conversa é restaurada do banco.
-4. **Abertura automática uma vez:** na primeira carga sem `greeted_at`, o servidor gera a apresentação da Clara, grava `greeted_at` e não repete.
-5. **Limite de requisições:** por exemplo, 20 mensagens a cada 10 minutos por sessão e 60 por IP por hora, mais um limite de tamanho por mensagem. Ao estourar, responde 429 com aviso claro. Os números são sugestões para você ajustar.
-6. **Lead de origem web:**
-   - Só é criado quando o visitante informa nome e e-mail ou telefone de verdade. Nunca inventar telefone.
-   - Passa por `crm_ingest_site_lead`, com `p_origem='site'` e uma fonte própria "Chat web".
-   - Se a função ou um gatilho disparar WhatsApp ou follow-up, a escolha é entre duas saídas:
-     - uma flag `origem=web_chat` que os gatilhos ignoram;
-     - uma RPC dedicada que insere sem enfileirar.
-   - A decisão depende do ponto não confirmado 1.
-7. **IA:**
-   - Usa o mesmo provedor de IA que já está configurado (`OPENAI_API_KEY`), só no servidor. A alternativa é o Lovable AI, se você preferir.
-   - O texto de sistema vem sempre do banco (55, 56 e o conhecimento). Não haverá prompt paralelo no código.
-   - As ferramentas limitadas são: consultar horários, agendar ou cancelar e registrar qualificação, sempre com a empresa 38 fixa no servidor.
-8. **Visual inspirado na lp.squad.com:**
-   - Página clara e centralizada, com o avatar e o nome da Clara no cabeçalho.
-   - A apresentação aparece em balões.
-   - Campo de mensagem fixo embaixo, pensado para o celular.
-   - Usa os componentes de chat do AI Elements e a identidade visual atual.
-
-## Limites
-
-- Não haverá WhatsApp, follow-up nem n8n. Também não serão alterados credenciais, publicação ou dados reais sem a sua aplicação do SQL.
-- O chat atende só a empresa 38. O id da empresa nunca vem do navegador.
-- Sem o avatar, uso as iniciais "C" até você enviar a imagem.
-
-## Arquivos previstos
-
-- `src/routes/chat.tsx`
-- `src/routes/api/public/clara-chat.ts`
-- `src/lib/clara-chat.server.ts` (sessão, limite de requisições, montagem do prompt e ferramentas)
-- `src/components/clara-chat/*`
-- `docs/clara-chat-candidato.sql`
-- testes PGlite e unitários de sessão, limite e lead sem telefone
+## Arquivos
+- Novos:
+  - `docs/prospect-no-auto-reply.sql`
+  - `src/lib/prospect-no-auto-reply-sql.test.ts`
+  - `src/lib/prospect-suggestion-prompt.ts`
+  - `src/lib/prospect-suggestion.ts` (limpeza e divisão em balões, com testes)
+  - `src/lib/prospect-suggestion.server.ts`
+  - `src/lib/prospect-suggestion.functions.ts`
+- Alterado: `src/routes/_authenticated/conversas.tsx` (campo preenchido, selo, botões e envio em sequência).
+- `AGENTS.md`: uma regra nova para este fluxo.
+- Nada é publicado e nenhum SQL é aplicado pelo Lovable.
