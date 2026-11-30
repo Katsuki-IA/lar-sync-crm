@@ -78,7 +78,11 @@ export function ConversationTemplateDialog({
     queryFn: () =>
       invoke<{ templates: ConversationTemplate[]; marketingBlockedUntil?: string | null }>({ action: "list_templates", leadId }),
   });
-  const templates = templatesQuery.data?.templates ?? [];
+  const prospecting = companyId === 35 || companyId === 36;
+  const available = templatesQuery.data?.templates ?? [];
+  const templates = prospecting
+    ? available.filter((template) => template.name.toLowerCase().startsWith("at_"))
+    : available;
   const selectedKey =
     selection || (templates.length === 1 ? `${templates[0].name}:${templates[0].language}` : "");
   const selected = templates.find((t) => `${t.name}:${t.language}` === selectedKey);
@@ -185,8 +189,9 @@ export function ConversationTemplateDialog({
           </div>
         ) : !templates.length ? (
           <p className="text-sm text-muted-foreground">
-            Nenhum template de atendimento aprovado (assumir_conversa_1, atendimento_1, atendimento_2, etc.) foi
-            encontrado nesta empresa.
+            {prospecting
+              ? "Esta conta de WhatsApp ainda não tem templates aprovados com o prefixo at_."
+              : "Nenhum template de atendimento aprovado foi encontrado nesta empresa."}
           </p>
         ) : (
           <>
