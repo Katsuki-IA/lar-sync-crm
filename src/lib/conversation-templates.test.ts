@@ -16,6 +16,13 @@ const template: ConversationTemplate = {
 };
 
 describe("templates para assumir conversas", () => {
+  it("inclui qualquer template aprovado com prefixo at_", () => {
+    for (const name of ["at_1", "at_2_retorno", "AT_3_visita", "at_hoje"]) {
+      expect(isAttendanceTemplate({ ...template, name })).toBe(true);
+      expect(isAttendanceTemplate({ ...template, name, status: "PENDING" })).toBe(false);
+    }
+    expect(isAttendanceTemplate({ ...template, name: "outro_at_1" })).toBe(false);
+  });
   it("preenche nome e imagem do atendimento 3 nas duas prospecções", () => {
     const mediaTemplate = { ...template, name: "atendimento_3", components: [{ type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Olá {{1}}" }] };
     for (const company of [35, 36]) {

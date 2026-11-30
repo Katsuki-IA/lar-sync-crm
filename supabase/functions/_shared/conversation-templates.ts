@@ -13,7 +13,10 @@ export type ConversationTemplate = {
 };
 
 export function isAttendanceTemplate(template: ConversationTemplate) {
-  return template.status === "APPROVED" && /^(?:assumir_conversa_[1-9]\d*|atendimento_[123])$/.test(template.name);
+  return template.status === "APPROVED" && (
+    template.name.toLowerCase().startsWith("at_") ||
+    /^(?:assumir_conversa_[1-9]\d*|atendimento_[123])$/.test(template.name)
+  );
 }
 
 export type TemplateField = {
