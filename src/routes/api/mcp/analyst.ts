@@ -28,7 +28,11 @@ type ConnectorIdentity = {
   companyIds: number[];
 };
 
+const CHAT_FIELDS =
+  "id,numero,telefone,conversation_key,legacy_conversation_key,wa_identity_id,wa_user_id,created_at,time,type,message,transport:wa_messages!n8n_chat_conversas_wa_message_id_fkey(direction,source:raw->>source)";
+
 type ChatRow = {
+  transport: { direction: string; source: string | null } | null;
   id: number;
   numero: string | null;
   telefone: string | null;
@@ -41,6 +45,20 @@ type ChatRow = {
   type: string | null;
   message: unknown;
 };
+
+function messageAuthor(row: ChatRow) {
+  if (row.transport?.direction === "outbound") {
+    switch (row.transport.source) {
+      case "hub_human": return "atendente";
+      case "agent_message": return "ia";
+      case "katsuki_prospect":
+      case "followup_v2":
+      case "initial_message_guard_v1": return "automacao";
+      default: return "indeterminada";
+    }
+  }
+  return row.type === "human" ? "cliente" : "indeterminada";
+}
 
 type LeadRow = {
   id: number;
@@ -239,9 +257,8 @@ async function listConversations(identity: ConnectorIdentity, args: Record<strin
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const result = await supabaseAdmin
     .from("n8n_chat_conversas")
-    .select(
-      "id,numero,telefone,conversation_key,legacy_conversation_key,wa_identity_id,wa_user_id,created_at,time,type,message",
-    )
+    .select(CHAT_FIELDS)
+    .eq("transport.tenant_id", companyId)
     .eq("id_empresa", companyId)
     .gte("created_at", `${dateFrom}T00:00:00.000Z`)
     .lte("created_at", `${dateTo}T23:59:59.999Z`)
@@ -278,6 +295,9 @@ async function listConversations(identity: ConnectorIdentity, args: Record<strin
       total_mensagens: number;
       mensagens_cliente: number;
       mensagens_ia: number;
+      mensagens_atendente: number;
+      mensagens_automacao: number;
+      mensagens_indeterminada: number;
       ultima_mensagem: unknown;
     }
   >();
@@ -288,9 +308,9 @@ async function listConversations(identity: ConnectorIdentity, args: Record<strin
     const phone = phoneFromChat(row, companyId);
     const lead = leadsByPhone.get(phone);
     const timestamp = row.time ?? row.created_at;
-    const current = conversations.get(ref);
+    let current = conversations.get(ref);
     if (!current) {
-      conversations.set(ref, {
+      current = {
         lead_id: lead?.id ?? null,
         nome: lead?.nome ?? null,
         conversation_ref: ref,
@@ -298,18 +318,20 @@ async function listConversations(identity: ConnectorIdentity, args: Record<strin
         telefone_busca: phone,
         inicio: timestamp,
         fim: timestamp,
-        total_mensagens: 1,
-        mensagens_cliente: row.type === "human" ? 1 : 0,
-        mensagens_ia: row.type === "ai" ? 1 : 0,
+        total_mensagens: 0,
+        mensagens_cliente: 0,
+        mensagens_ia: 0,
+        mensagens_atendente: 0,
+        mensagens_automacao: 0,
+        mensagens_indeterminada: 0,
         ultima_mensagem: truncateText(messageToText(row.message), MAX_PREVIEW_LENGTH),
-      });
-      continue;
+      };
+      conversations.set(ref, current);
     }
     current.inicio = timestamp < current.inicio ? timestamp : current.inicio;
     current.fim = timestamp > current.fim ? timestamp : current.fim;
     current.total_mensagens += 1;
-    if (row.type === "human") current.mensagens_cliente += 1;
-    if (row.type === "ai") current.mensagens_ia += 1;
+    current[`mensagens_${messageAuthor(row)}`] += 1;
   }
 
   return {
@@ -421,9 +443,8 @@ async function getConversation(identity: ConnectorIdentity, args: Record<string,
     if (!values.length) return;
     let queryBuilder = supabaseAdmin
       .from("n8n_chat_conversas")
-      .select(
-        "id,numero,telefone,conversation_key,legacy_conversation_key,wa_identity_id,wa_user_id,created_at,time,type,message",
-      )
+      .select(CHAT_FIELDS)
+      .eq("transport.tenant_id", companyId)
       .in(field, values);
     queryBuilder = unscoped
       ? queryBuilder.is("id_empresa", null)
@@ -498,7 +519,7 @@ async function getConversation(identity: ConnectorIdentity, args: Record<string,
       if (text.length > MAX_MESSAGE_LENGTH) truncatedMessages += 1;
       return {
         data: row.time ?? row.created_at,
-        autor: row.type === "human" ? "cliente" : row.type === "ai" ? "ia" : (row.type ?? "outro"),
+        autor: messageAuthor(row),
         mensagem: truncateText(text, MAX_MESSAGE_LENGTH),
       };
     }),
@@ -832,7 +853,7 @@ const tools = [
   {
     name: "listar_conversas",
     description:
-      "Lista conversas de uma empresa em um período, com contagens e uma prévia da última mensagem.",
+      "Lista conversas por período com contagens separadas de cliente, atendente humano, automação, IA e autoria indeterminada.",
     inputSchema: {
       type: "object",
       properties: {
@@ -854,7 +875,7 @@ const tools = [
   {
     name: "obter_conversa",
     description:
-      "Obtém as mensagens de uma conversa por lead_id, referência interna, telefone normal ou nome único do cliente.",
+      "Obtém mensagens por lead_id, referência interna, telefone ou nome único. O autor atendente identifica envio manual pelo Hub. Autoria indeterminada indica histórico sem origem confirmada.",
     inputSchema: {
       type: "object",
       properties: {
