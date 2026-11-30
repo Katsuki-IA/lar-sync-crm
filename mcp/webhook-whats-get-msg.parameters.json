@@ -1,0 +1,16 @@
+{
+  "operation": "get",
+  "tableId": "wa_messages",
+  "filters": {
+    "conditions": [
+      {
+        "keyName": "phone_number_id",
+        "keyValue": "={{ $('dedupe_key1').item.json.phone_number_id }}"
+      },
+      {
+        "keyName": "message_id",
+        "keyValue": "={{ $('dedupe_key1').item.json.status_message_id }}"
+      }
+    ]
+  }
+}
