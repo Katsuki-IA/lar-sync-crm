@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { createSecretaryWorker } from "../_shared/secretary-worker.ts";
-import { report, type Snapshot } from "../_shared/anapro-report.ts";
+import type { Snapshot } from "../_shared/anapro-report.ts";
+import { weeklyMessage } from "../_shared/anapro-weekly.ts";
 
 Deno.serve(async (req: Request) => {
   const url = Deno.env.get("SUPABASE_URL");
@@ -38,12 +39,21 @@ Deno.serve(async (req: Request) => {
       if (error && error.code !== "PGRST202") throw new Error("Falha ao consultar resumo semanal");
       if (!data) return null;
       weeklyId = data.id;
+      const snapshot = data as Snapshot;
+      const message = weeklyMessage(
+        snapshot,
+        { kind: "gestor" },
+        snapshot.records.some((row) => row.code.startsWith("DEMO-JMF-")),
+      );
       return {
         id: data.id,
         lease: data.lease,
         instance: data.instance,
         phone: data.phone,
-        body: report(data as Snapshot),
+        body:
+          message.length <= 9500
+            ? message
+            : message.slice(0, 9400) + "\nDetalhamento completo no Hub.",
       };
     },
   })(req);

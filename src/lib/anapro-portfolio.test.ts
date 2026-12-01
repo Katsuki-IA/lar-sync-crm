@@ -1,6 +1,7 @@
 import { it, expect } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
+import { weeklyMessage } from "../../supabase/functions/_shared/anapro-weekly";
 import {
   report,
   assignment,
@@ -40,6 +41,28 @@ it("separa a recepção, respeita o limite de sete dias e exclui encerrados dos 
   expect(message).toContain("Recepção — corretor a confirmar (1)");
   expect(message).toContain("1 em aberto com última atividade");
   expect(message).toContain("0 em aberto sem data");
+});
+it("restringe os textos por destinatário e aplica os limites de 7 e 30 dias", () => {
+  const snapshot = {
+    source_date: "2026-12-01",
+    teams: { Ana: "Miguel", Bia: "Miguel", Rui: "Outro" },
+    records: ["2026-11-24", "2026-11-23", "2026-11-01", "2026-10-31", ""].map((lastDate, i) => ({
+      ...row,
+      owner: i === 4 ? "Rui" : "Ana",
+      code: String(i),
+      lastDate,
+      stage: "Visita",
+    })),
+  };
+  const manager = weeklyMessage(snapshot, { kind: "gerente", key: "Miguel" }, true);
+  expect(manager).toContain("Leads em atendimento: 4");
+  expect(manager).toContain("1 de 4 (25%)");
+  expect(manager).toContain("1 há mais de 30 dias");
+  expect(manager).toContain("⚪ Bia");
+  expect(manager).not.toContain("Rui");
+  const broker = weeklyMessage(snapshot, { kind: "corretor", key: "Ana" });
+  expect(broker).not.toContain("Bia");
+  expect(weeklyMessage(snapshot, { kind: "gestor" })).toContain("Sem data de interação: 1");
 });
 it("isola o gestor e reserva somente um envio da carga atual por semana", async () => {
   const db = new PGlite();

@@ -6,10 +6,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { useActiveEmpresa } from "@/hooks/use-active-empresa";
 import {
   assignment,
-  report,
   type Attendance,
   type Snapshot,
 } from "../../supabase/functions/_shared/anapro-report";
+import {
+  weeklyMessage,
+  weeklyRoster,
+  type Audience,
+} from "../../supabase/functions/_shared/anapro-weekly";
 
 type Portfolio = Snapshot & {
   company_id: number;
@@ -81,6 +85,26 @@ function Workspace({ portfolio }: { portfolio: Portfolio }) {
   const [newManager, setNewManager] = useState("");
   const isDemo = !portfolio.source_date && sample;
   const data = isDemo ? demo : portfolio;
+  const simulated = isDemo || data.records.some((row) => row.code.startsWith("DEMO-JMF-"));
+  const [recipient, setRecipient] = useState("gestor");
+  const reportRoster = weeklyRoster(data);
+  const audiences: { value: string; label: string; target: Audience }[] = [
+    { value: "gestor", label: "Gestor · toda a JMF", target: { kind: "gestor" } },
+    ...[...new Set(reportRoster.map((b) => b.manager))]
+      .filter((name) => !/a confirmar/i.test(name))
+      .map((name) => ({
+        value: "g:" + name,
+        label: "Gerente · " + name,
+        target: { kind: "gerente" as const, key: name },
+      })),
+    ...reportRoster.map((b) => ({
+      value: "c:" + b.key,
+      label: "Corretor · " + b.name,
+      target: { kind: "corretor" as const, key: b.key },
+    })),
+  ];
+  const selected = audiences.find((item) => item.value === recipient) ?? audiences[0];
+  const message = weeklyMessage(data, selected.target, simulated);
   const rows = data.records.map((row) => ({ ...row, ...assignment(row, data.teams) }));
   const visible = rows.filter(
     (row) => (!manager || row.manager === manager) && (!broker || row.broker === broker),
@@ -165,7 +189,7 @@ function Workspace({ portfolio }: { portfolio: Portfolio }) {
       <header>
         <h1 className="text-3xl font-semibold">Carteira da JMF</h1>
         <p>
-          {isDemo
+          {simulated
             ? "Demonstração com dados fictícios"
             : portfolio.source_date
               ? "Posição da carteira em " + portfolio.source_date.split("-").reverse().join("/")
@@ -226,7 +250,7 @@ function Workspace({ portfolio }: { portfolio: Portfolio }) {
             .map(([k, v]) => k + " (" + v + ")")
             .join(" · ")}
         </p>
-        <div className="overflow-x-auto">
+        <div className="max-h-[32rem] overflow-auto">
           <table className="mt-3 w-full text-left text-sm">
             <thead>
               <tr>
@@ -264,11 +288,40 @@ function Workspace({ portfolio }: { portfolio: Portfolio }) {
       </section>
       <section className="rounded-xl border bg-card p-4">
         <h2 className="font-semibold">Secretária · Resumo semanal</h2>
-        <pre className="my-3 whitespace-pre-wrap font-sans">{report(data)}</pre>
+        <label>
+          Relatório para
+          <select
+            className={inputClass}
+            value={selected.value}
+            onChange={(e) => setRecipient(e.target.value)}
+          >
+            {audiences.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <pre className="my-3 max-h-[28rem] overflow-auto whitespace-pre-wrap font-sans">
+          {message}
+        </pre>
+        <button
+          className={actionClass}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(message);
+              setNotice("Relatório copiado.");
+            } catch {
+              setNotice("Selecione e copie o texto do relatório.");
+            }
+          }}
+        >
+          Copiar para WhatsApp
+        </button>
         <label>
           <input
             type="checkbox"
-            disabled={busy || !portfolio.phone || !portfolio.source_date}
+            disabled={busy || simulated || !portfolio.phone || !portfolio.source_date}
             checked={portfolio.weekly}
             onChange={(e) => save({ weekly: e.target.checked })}
           />{" "}
