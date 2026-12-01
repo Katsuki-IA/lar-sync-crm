@@ -1,4 +1,5 @@
 import { ModuleBoundary } from "@/hml/modules";
+import { AnaproDashboard } from "@/hml/anapro-portfolio";
 import { PushNavigation } from "@/components/push-navigation";
 import { disableDevicePush } from "@/lib/web-push";
 import { SalesOfferAlert } from "@/components/sales-offer-alert";
@@ -79,7 +80,7 @@ function useBreadcrumbs(pathname: string) {
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <ActiveEmpresaProvider>
-      <AppShellContent>{children}</AppShellContent>
+      <AnaproDashboard><AppShellContent>{children}</AppShellContent></AnaproDashboard>
     </ActiveEmpresaProvider>
   );
 }
