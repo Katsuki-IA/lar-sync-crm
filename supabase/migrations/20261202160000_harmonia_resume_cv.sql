@@ -60,6 +60,7 @@ begin
     update private.harmonia_cv_resume set due_at=now()+interval '1 minute' where lead_id=p_id;
     return;
   end if;
+  if l.id_empresa=30 and l.qualificado=1 then why:='Morada qualified handoff'; end if;
   if why is not null then
     update private.harmonia_cv_resume set phase='skipped',detail=why where lead_id=p_id;
     return;
