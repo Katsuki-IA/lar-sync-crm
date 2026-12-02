@@ -17,7 +17,7 @@ const template: ConversationTemplate = {
 
 describe("templates para assumir conversas", () => {
   it("disponibiliza a ativação aprovada somente para a ABCR", () => {
-    const activation = { ...template, name: "ativacao_lead_14608" };
+    const activation = { ...template, name: "ativacao_lead14608" };
     expect(isAttendanceTemplate(activation, 9)).toBe(true);
     expect(isAttendanceTemplate(activation, 35)).toBe(false);
     expect(isAttendanceTemplate({ ...activation, status: "PENDING" }, 9)).toBe(false);
