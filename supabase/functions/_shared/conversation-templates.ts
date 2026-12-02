@@ -12,8 +12,9 @@ export type ConversationTemplate = {
   }>;
 };
 
-export function isAttendanceTemplate(template: ConversationTemplate) {
+export function isAttendanceTemplate(template: ConversationTemplate, companyId?: number) {
   return template.status === "APPROVED" && (
+    (companyId === 9 && template.name === "ativacao_lead_14608") ||
     template.name.toLowerCase().startsWith("at_") ||
     /^(?:assumir_conversa_[1-9]\d*|atendimento_[123])$/.test(template.name)
   );

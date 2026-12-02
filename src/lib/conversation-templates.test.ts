@@ -16,6 +16,13 @@ const template: ConversationTemplate = {
 };
 
 describe("templates para assumir conversas", () => {
+  it("disponibiliza a ativação aprovada somente para a ABCR", () => {
+    const activation = { ...template, name: "ativacao_lead_14608" };
+    expect(isAttendanceTemplate(activation, 9)).toBe(true);
+    expect(isAttendanceTemplate(activation, 35)).toBe(false);
+    expect(isAttendanceTemplate({ ...activation, status: "PENDING" }, 9)).toBe(false);
+    expect(isAttendanceTemplate(template, 9)).toBe(true);
+  });
   it("inclui qualquer template aprovado com prefixo at_", () => {
     for (const name of ["at_1", "at_2_retorno", "AT_3_visita", "at_hoje"]) {
       expect(isAttendanceTemplate({ ...template, name })).toBe(true);

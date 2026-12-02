@@ -408,7 +408,7 @@ Deno.serve(async (req) => {
         };
         if (!response.ok || result.error)
           throw new Error(result.error?.message ?? "Falha ao consultar modelos na Meta");
-        templates.push(...(result.data ?? []).filter(isAttendanceTemplate));
+        templates.push(...(result.data ?? []).filter((template) => isAttendanceTemplate(template, lead.id_empresa)));
         after = result.paging?.next ? result.paging.cursors?.after : undefined;
       } while (after);
       templates.sort(
