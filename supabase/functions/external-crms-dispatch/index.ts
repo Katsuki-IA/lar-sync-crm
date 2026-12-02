@@ -1,4 +1,5 @@
 import { resolveAppBaseUrl } from "../_shared/app-base-url.ts";
+import { dispatchClimbe } from "./climbe.ts";
 import { dispatchMaestro } from "./maestro.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.48.1";
 import { qualifiedDispatchJob, reusableScheduledReceipt } from "./qualified-attendance.ts";
@@ -44,6 +45,8 @@ type CrmUser = {
 };
 
 type CvCredentials = {
+  climbe_crm_url: string | null;
+  climbe_crm_token: string | null;
   maestro_crm_url: string | null;
   maestro_crm_token: string | null;
   cv_crm_url: string | null;
@@ -681,7 +684,7 @@ async function authenticateDispatchRequest(
   if (crmDispatchToken) {
     const { data: credentials, error: credentialsError } = await supabaseAdmin
       .from("credentials")
-      .select("cv_crm_token,c2s_crm_token,rd_crm_access_token,rd_hub_access_token,loft_crm_token,maestro_crm_token")
+      .select("cv_crm_token,c2s_crm_token,rd_crm_access_token,rd_hub_access_token,loft_crm_token,maestro_crm_token,climbe_crm_token")
       .eq("id_empresa", idEmpresa)
       .maybeSingle();
     if (credentialsError) throw new Error(credentialsError.message);
@@ -692,6 +695,7 @@ async function authenticateDispatchRequest(
       credentials?.rd_hub_access_token,
       credentials?.loft_crm_token,
       credentials?.maestro_crm_token,
+      credentials?.climbe_crm_token,
     ]
       .map((value) => String(value ?? "").trim())
       .filter(Boolean);
@@ -1012,7 +1016,7 @@ Deno.serve(async (req) => {
 
     const { data: previousSuccessfulSends, error: previousSuccessfulSendsError } = await admin
       .from("crm_external_crm_send_logs")
-      .select("id,external_id")
+      .select("id,external_id,provider")
       .eq("lead_id", lead.id)
       .eq("status", "sent")
       .limit(1);
@@ -1029,7 +1033,7 @@ Deno.serve(async (req) => {
         admin
           .from("credentials")
           .select(
-            `maestro_crm_url,maestro_crm_token,cv_crm_url,cv_crm_token,cv_crm_email,c2s_crm_url,c2s_crm_token,pipeline_id,loft_crm_url,loft_crm_token,loft_corretor_id,${RD_CREDENTIALS_SELECT}`,
+            `climbe_crm_url,climbe_crm_token,maestro_crm_url,maestro_crm_token,cv_crm_url,cv_crm_token,cv_crm_email,c2s_crm_url,c2s_crm_token,pipeline_id,loft_crm_url,loft_crm_token,loft_corretor_id,${RD_CREDENTIALS_SELECT}`,
           )
           .eq("id_empresa", lead.id_empresa)
           .maybeSingle(),
@@ -1042,6 +1046,7 @@ Deno.serve(async (req) => {
     const crmKey =
       normalizeCrmKey(empresa.default_crm) ||
       normalizeCrmKey((credentials as CvCredentials | null)?.default_crm);
+    const isClimbeCrm = crmKey === "climbe";
     const isMaestroCrm = crmKey === "maestro";
     const isCvCrm = ["cv", "cv_crm"].includes(crmKey);
     const isC2sCrm = ["c2s", "c2s_crm"].includes(crmKey);
@@ -1050,15 +1055,16 @@ Deno.serve(async (req) => {
     const isLoftCrm = ["loft", "vista", "vista_crm"].includes(crmKey);
     const isRdCrm = ["rd", "rd_crm", "rdstation", "rd_station"].includes(crmKey);
     const isKatsukiCrm = ["katsuki", "katsuki_crm"].includes(crmKey);
-    if (!isMaestroCrm && !isCvCrm && !isC2sCrm && !isKommoCrm && !isLoftCrm && !isRdCrm && !isKatsukiCrm) {
+    if (!isClimbeCrm && !isMaestroCrm && !isCvCrm && !isC2sCrm && !isKommoCrm && !isLoftCrm && !isRdCrm && !isKatsukiCrm) {
       throw new Error("O CRM padrão desta empresa não é suportado para envio.");
     }
 
     const isScheduledLoftUpdate = body.enforceScheduledRule === true && isLoftCrm;
+    const isScheduledClimbeUpdate = authContext.internal && body.enforceScheduledRule === true && isClimbeCrm;
     // A visit after automatic qualification must not recreate an existing CRM lead.
     // Only server-owned continuation proof enables this path, never an arbitrary old log.
     if (authContext.internal && body.enforceScheduledRule === true &&
-        !isCvCrm && !isLoftCrm && (hasPreviousExportActivity || hasPreviousSuccessfulSend)) {
+        !isClimbeCrm && !isCvCrm && !isLoftCrm && (hasPreviousExportActivity || hasPreviousSuccessfulSend)) {
       const receipt = await admin.rpc("crm_qualified_continuation_receipt", {
         p_company: lead.id_empresa, p_crm_lead: lead.id,
       });
@@ -1072,10 +1078,10 @@ Deno.serve(async (req) => {
           conversation_summary_synced: false });
       }
     }
-    if (hasPreviousExportActivity && !isScheduledLoftUpdate) {
+    if (hasPreviousExportActivity && !isScheduledLoftUpdate && !isScheduledClimbeUpdate) {
       throw new Error("Este lead já foi enviado para o CRM.");
     }
-    if (hasPreviousSuccessfulSend && !isScheduledLoftUpdate) {
+    if (hasPreviousSuccessfulSend && !isScheduledLoftUpdate && !isScheduledClimbeUpdate) {
       throw new Error("Este lead já possui um envio confirmado para o CRM externo.");
     }
 
@@ -1196,7 +1202,7 @@ Deno.serve(async (req) => {
       dispatchSettings.external_stage_visit_scheduled_id ||= steps.data?.scheduled ? String(steps.data.scheduled) : null;
       dispatchSettings.external_stage_lost_id ||= steps.data?.ia_lost ? String(steps.data.ia_lost) : null;
     }
-    const maestroExplicitStageKey = isMaestroCrm
+    const maestroExplicitStageKey = isMaestroCrm || isClimbeCrm
       ? ({ qualified: "external_stage_qualified_id", unqualified: "external_stage_unqualified_id",
           lost: "external_stage_lost_id", without_whatsapp: "external_stage_without_whatsapp_id" } as const)
           [String(body.externalStageKind || "").toLowerCase() as "qualified" | "unqualified" | "lost" | "without_whatsapp"]
@@ -1217,7 +1223,7 @@ Deno.serve(async (req) => {
     const conversationUrl = `${appBaseUrl}/historico/${lead.historico_token ?? lead.id}`;
     const whatsappUrl = buildWhatsAppUrl(lead.telefone, empreendimentoNome);
 
-    const provider = isMaestroCrm ? "maestro" : isCvCrm
+    const provider = isClimbeCrm ? "climbe" : isMaestroCrm ? "maestro" : isCvCrm
       ? "cv_crm"
       : isC2sCrm
         ? "c2s"
@@ -1228,7 +1234,7 @@ Deno.serve(async (req) => {
             : isKatsukiCrm
               ? "katsuki_crm"
               : "rd_crm";
-    const providerLabel = isMaestroCrm ? "Maestro" : isCvCrm
+    const providerLabel = isClimbeCrm ? "Climbe Sales" : isMaestroCrm ? "Maestro" : isCvCrm
       ? "CV"
       : isC2sCrm
         ? "C2S"
@@ -1243,7 +1249,7 @@ Deno.serve(async (req) => {
     const phone = String(lead.telefone ?? "").trim();
     const requestedTags = normalizeDispatchTags(body.additionalTags);
     const tags =
-      isMaestroCrm || isCvCrm || isC2sCrm || isKommoCrm || isLoftCrm || isKatsukiCrm
+      isClimbeCrm || isMaestroCrm || isCvCrm || isC2sCrm || isKommoCrm || isLoftCrm || isKatsukiCrm
         ? normalizeDispatchTags([...leadTagNames, ...requestedTags])
         : requestedTags;
     let requestPayload: Record<string, unknown> = {};
@@ -1285,7 +1291,32 @@ Deno.serve(async (req) => {
         }
       }
 
-      if (isMaestroCrm) {
+      if (isClimbeCrm) {
+        let dueDate: string | undefined;
+        if (currentStageName === "Visita Agendada") {
+          const legacy = await admin.from("lead").select("id").eq("id_empresa", lead.id_empresa)
+            .eq("id_crm", String(lead.id)).maybeSingle();
+          if (legacy.error) throw new Error(legacy.error.message);
+          if (legacy.data) {
+            const visit = await admin.from("agendamento").select("day,time").eq("id_empresa", lead.id_empresa)
+              .eq("id_lead", legacy.data.id).is("deleted_at", null).order("id", { ascending: false }).limit(1).maybeSingle();
+            if (visit.error) throw new Error(visit.error.message);
+            if (visit.data?.day && visit.data.time) dueDate = visit.data.day + "T" + visit.data.time.slice(0, 5) + ":00-03:00";
+          }
+        }
+        const previous = previousSuccessfulSends?.[0];
+        const result = await dispatchClimbe({
+          url: String(cvCredentials?.climbe_crm_url || ""), token: String(cvCredentials?.climbe_crm_token || ""),
+          companyId: lead.id_empresa, panel: String(cvCredentials?.pipeline_id || ""), stage: String(externalStageId),
+          phone, email, name: String(lead.nome || ""), tags, summary: summaryPayload?.summary, dueDate,
+          existingId: previous?.provider === "climbe" ? previous.external_id || undefined : undefined,
+        });
+        externalId = result.externalId;
+        requestPayload = result.requestPayload;
+        responsePayload = result.responsePayload;
+        conversationSummarySynced = result.summarySynced;
+        summaryErrorMessage = result.summaryError || summaryErrorMessage;
+      } else if (isMaestroCrm) {
         const result = await dispatchMaestro({
           url: String(cvCredentials?.maestro_crm_url || "https://crm.maestroia.com.br/api/v1"),
           token: String(cvCredentials?.maestro_crm_token || ""),
