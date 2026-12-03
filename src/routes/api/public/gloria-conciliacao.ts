@@ -53,9 +53,24 @@ export const Route = createFileRoute("/api/public/gloria-conciliacao")({
       OPTIONS: () => new Response(null, { status: 204, headers: corsHeaders }),
       GET: async ({ request }) => {
         try {
-          const expected = process.env["GLORIA_SYNC_TOKEN"];
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          let expected = process.env["GLORIA_SYNC_TOKEN"];
           if (!expected) {
-            console.error("[gloria-conciliacao] GLORIA_SYNC_TOKEN ausente");
+            const tokenTable = supabaseAdmin as unknown as {
+              from: (t: string) => {
+                select: (c: string) => {
+                  eq: (k: string, v: string) => {
+                    maybeSingle: () => Promise<{ data: { token: string } | null; error: { message: string } | null }>;
+                  };
+                };
+              };
+            };
+            const row = await tokenTable.from("integracao_tokens").select("token").eq("id", "gloria").maybeSingle();
+            if (row.error) throw new Error(row.error.message);
+            expected = row.data?.token?.trim() || undefined;
+          }
+          if (!expected) {
+            console.error("[gloria-conciliacao] token da Glória ausente (env e integracao_tokens)");
             return json({ error: "Integração não configurada" }, 503);
           }
           const provided = request.headers.get("x-katsuki-token") ?? "";
@@ -77,7 +92,6 @@ export const Route = createFileRoute("/api/public/gloria-conciliacao")({
             return json({ error: `Período máximo de ${MAX_DAYS} dias` }, 400);
           }
 
-          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const rpc = supabaseAdmin as unknown as {
             rpc: (
               fn: string,

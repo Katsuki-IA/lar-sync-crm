@@ -13,4 +13,4 @@
 - /chat talks only to /api/public/clara-chat (same-site Origin, JSON, byte-limited body); session token is an httpOnly cookie hashed in the DB, and idempotency, per-attempt lease tokens, rate limits, greeting-once, CRM promotion and scheduling live in the private.web_chat_* RPCs (docs/clara-chat-candidato.sql) so retries and expired attempts never duplicate or overwrite work. System text is always loaded from prompt_especifico + empresa_conhecimento; contact data must appear in the visitor's own messages, promotion needs a real phone and never merges with an existing lead.
 
 ## Glória conciliation endpoint
-- /api/public/gloria-conciliacao reads only the service_role-only aggregate public.gloria_conciliacao (token x-katsuki-token vs GLORIA_SYNC_TOKEN); form/WhatsApp classification lives in that SQL so the panel never receives personal data.
+- /api/public/gloria-conciliacao reads only the service_role-only aggregate public.gloria_conciliacao (token x-katsuki-token vs GLORIA_SYNC_TOKEN, falling back to service_role-only public.integracao_tokens id=gloria); form/WhatsApp classification lives in that SQL so the panel never receives personal data.

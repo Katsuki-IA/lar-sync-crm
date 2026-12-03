@@ -6303,6 +6303,25 @@ export type Database = {
           },
         ]
       }
+      integracao_tokens: {
+        Row: {
+          created_at: string
+          id: string
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id: string
+          token: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          token?: string
+        }
+        Relationships: []
+      }
       jmf_ativacao_temp: {
         Row: {
           atendido_em: string | null
