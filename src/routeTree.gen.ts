@@ -68,6 +68,7 @@ import { Route as AuthenticatedSettingsUsersRouteImport } from './routes/_authen
 import { Route as ApiIntegrationsLeadsRouteImport } from './routes/api/integrations/leads'
 import { Route as ApiMcpAnalystRouteImport } from './routes/api/mcp/analyst'
 import { Route as ApiPublicClaraChatRouteImport } from './routes/api/public/clara-chat'
+import { Route as ApiPublicGloriaConciliacaoRouteImport } from './routes/api/public/gloria-conciliacao'
 import { Route as ApiPublicGloriaLeadsRouteImport } from './routes/api/public/gloria-leads'
 import { Route as ApiPublicPulseFunilIaRouteImport } from './routes/api/public/pulse-funil-ia'
 import { Route as ApiPublicSecretaryInterpretRouteImport } from './routes/api/public/secretary/interpret'
@@ -392,6 +393,12 @@ const ApiPublicClaraChatRoute = ApiPublicClaraChatRouteImport.update({
   path: '/api/public/clara-chat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicGloriaConciliacaoRoute =
+  ApiPublicGloriaConciliacaoRouteImport.update({
+    id: '/api/public/gloria-conciliacao',
+    path: '/api/public/gloria-conciliacao',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicGloriaLeadsRoute = ApiPublicGloriaLeadsRouteImport.update({
   id: '/api/public/gloria-leads',
   path: '/api/public/gloria-leads',
@@ -465,6 +472,7 @@ export interface FileRoutesByFullPath {
   '/api/integrations/leads': typeof ApiIntegrationsLeadsRoute
   '/api/mcp/analyst': typeof ApiMcpAnalystRoute
   '/api/public/clara-chat': typeof ApiPublicClaraChatRoute
+  '/api/public/gloria-conciliacao': typeof ApiPublicGloriaConciliacaoRoute
   '/api/public/gloria-leads': typeof ApiPublicGloriaLeadsRoute
   '/api/public/pulse-funil-ia': typeof ApiPublicPulseFunilIaRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
@@ -526,6 +534,7 @@ export interface FileRoutesByTo {
   '/api/integrations/leads': typeof ApiIntegrationsLeadsRoute
   '/api/mcp/analyst': typeof ApiMcpAnalystRoute
   '/api/public/clara-chat': typeof ApiPublicClaraChatRoute
+  '/api/public/gloria-conciliacao': typeof ApiPublicGloriaConciliacaoRoute
   '/api/public/gloria-leads': typeof ApiPublicGloriaLeadsRoute
   '/api/public/pulse-funil-ia': typeof ApiPublicPulseFunilIaRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
@@ -591,6 +600,7 @@ export interface FileRoutesById {
   '/api/integrations/leads': typeof ApiIntegrationsLeadsRoute
   '/api/mcp/analyst': typeof ApiMcpAnalystRoute
   '/api/public/clara-chat': typeof ApiPublicClaraChatRoute
+  '/api/public/gloria-conciliacao': typeof ApiPublicGloriaConciliacaoRoute
   '/api/public/gloria-leads': typeof ApiPublicGloriaLeadsRoute
   '/api/public/pulse-funil-ia': typeof ApiPublicPulseFunilIaRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
@@ -656,6 +666,7 @@ export interface FileRouteTypes {
     | '/api/integrations/leads'
     | '/api/mcp/analyst'
     | '/api/public/clara-chat'
+    | '/api/public/gloria-conciliacao'
     | '/api/public/gloria-leads'
     | '/api/public/pulse-funil-ia'
     | '/admin/'
@@ -717,6 +728,7 @@ export interface FileRouteTypes {
     | '/api/integrations/leads'
     | '/api/mcp/analyst'
     | '/api/public/clara-chat'
+    | '/api/public/gloria-conciliacao'
     | '/api/public/gloria-leads'
     | '/api/public/pulse-funil-ia'
     | '/admin'
@@ -781,6 +793,7 @@ export interface FileRouteTypes {
     | '/api/integrations/leads'
     | '/api/mcp/analyst'
     | '/api/public/clara-chat'
+    | '/api/public/gloria-conciliacao'
     | '/api/public/gloria-leads'
     | '/api/public/pulse-funil-ia'
     | '/_authenticated/admin/'
@@ -806,6 +819,7 @@ export interface RootRouteChildren {
   ApiIntegrationsLeadsRoute: typeof ApiIntegrationsLeadsRoute
   ApiMcpAnalystRoute: typeof ApiMcpAnalystRoute
   ApiPublicClaraChatRoute: typeof ApiPublicClaraChatRoute
+  ApiPublicGloriaConciliacaoRoute: typeof ApiPublicGloriaConciliacaoRoute
   ApiPublicGloriaLeadsRoute: typeof ApiPublicGloriaLeadsRoute
   ApiPublicPulseFunilIaRoute: typeof ApiPublicPulseFunilIaRoute
   ApiPublicSecretaryInterpretRoute: typeof ApiPublicSecretaryInterpretRoute
@@ -1226,6 +1240,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicClaraChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/gloria-conciliacao': {
+      id: '/api/public/gloria-conciliacao'
+      path: '/api/public/gloria-conciliacao'
+      fullPath: '/api/public/gloria-conciliacao'
+      preLoaderRoute: typeof ApiPublicGloriaConciliacaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/gloria-leads': {
       id: '/api/public/gloria-leads'
       path: '/api/public/gloria-leads'
@@ -1400,6 +1421,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiIntegrationsLeadsRoute: ApiIntegrationsLeadsRoute,
   ApiMcpAnalystRoute: ApiMcpAnalystRoute,
   ApiPublicClaraChatRoute: ApiPublicClaraChatRoute,
+  ApiPublicGloriaConciliacaoRoute: ApiPublicGloriaConciliacaoRoute,
   ApiPublicGloriaLeadsRoute: ApiPublicGloriaLeadsRoute,
   ApiPublicPulseFunilIaRoute: ApiPublicPulseFunilIaRoute,
   ApiPublicSecretaryInterpretRoute: ApiPublicSecretaryInterpretRoute,

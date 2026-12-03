@@ -8828,6 +8828,10 @@ export type Database = {
         Returns: Json
       }
       get_full_schema_info: { Args: Record<PropertyKey, never>; Returns: Json }
+      gloria_conciliacao: {
+        Args: { p_fim: string; p_inicio: string }
+        Returns: Json
+      }
       gloria_leads_por_empreendimento: {
         Args: { p_mes: string }
         Returns: Json
