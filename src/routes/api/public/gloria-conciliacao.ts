@@ -31,7 +31,7 @@ const MAX_DAYS = 120;
 
 const CRITERIOS = {
   formulario:
-    "Lead do Hub (crm_leads.created_at no período, fuso America/Sao_Paulo) com origem 'FB', ou vinculado a crm_meta_leads.crm_lead_id, ou com crm_lead_attribution.meta_leadgen_id. leads_formulario = todos esses; conversas_ia_formulario = os que têm mensagem outbound em wa_messages (mesmo tenant_id) a partir de 1h antes da entrada do lead, ligada por wa_identity_id, conversation_key, telefone do crm_leads ou lead.numero do atendimento IA vinculado (lead.id_crm = crm_leads.id). Contagem única por telefone.",
+    "Lead do Hub (crm_leads.created_at no período, fuso America/Sao_Paulo) com origem 'FB', ou vinculado a crm_meta_leads.crm_lead_id, ou com crm_lead_attribution.meta_leadgen_id. leads_formulario = todos esses; conversas_ia_formulario = os que têm mensagem outbound em wa_messages (mesmo tenant_id) a partir de 1h antes da entrada do lead, ligada por wa_identity_id, conversation_key, telefone do crm_leads ou lead.numero do atendimento IA vinculado (lead.id_crm = crm_leads.id); ou mensagem type='ai' em n8n_chat_conversas (numero = lead.numero || id_empresa) a partir de 1h antes da entrada. Contagem única por telefone.",
   whatsapp:
     "Lead do Hub no período, que não é formulário, com origem 'WA' ou com ctwa_clid em crm_lead_attribution. whatsapp_ctwa = os que têm crm_lead_attribution.ctwa_clid. Contagem única por telefone. outras_origens = demais leads (GO, SI, PA, ND, manual, CSV, RD etc.). Empresas listadas: empresa_dados.webhook_status = true.",
 };
