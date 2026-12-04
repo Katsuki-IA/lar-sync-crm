@@ -11,7 +11,7 @@ const corsHeaders: Record<string, string> = {
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
-const MAX_LIST_MESSAGES = 10_000;
+const MESSAGE_BATCH_SIZE = 1000;
 const MAX_PREVIEW_LENGTH = 240;
 const MAX_MESSAGE_LENGTH = 4_000;
 
@@ -255,32 +255,27 @@ async function listConversations(identity: ConnectorIdentity, args: Record<strin
   const searchDigits = digitsOnly(search);
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const result = await supabaseAdmin
-    .from("n8n_chat_conversas")
-    .select(CHAT_FIELDS)
-    .eq("transport.tenant_id", companyId)
-    .eq("id_empresa", companyId)
-    .gte("created_at", `${dateFrom}T00:00:00.000Z`)
-    .lte("created_at", `${dateTo}T23:59:59.999Z`)
-    .order("created_at", { ascending: false })
-    .limit(MAX_LIST_MESSAGES);
-  if (result.error) throw new Error(result.error.message);
+  const page = requiredPositiveInt(args["pagina"] ?? 1, "pagina");
+  const offset = (page - 1) * limit;
+  const endExclusive = new Date(dateTo + "T00:00:00Z");
+  endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+  const period = <Fields extends string>(fields: Fields) =>
+    supabaseAdmin
+      .from("n8n_chat_conversas")
+      .select(fields)
+      .eq("id_empresa", companyId)
+      .gte("created_at", dateFrom + "T00:00:00Z")
+      .lt("created_at", endExclusive.toISOString());
 
-  const rows = ((result.data ?? []) as ChatRow[]).filter((row) => !isInternalMessage(row));
-  const phones = Array.from(
-    new Set(rows.map((row) => phoneFromChat(row, companyId)).filter((phone) => phone.length >= 8)),
-  );
-  const leadResult = phones.length
-    ? await supabaseAdmin
-        .from("lead")
-        .select("id,nome,numero")
-        .eq("id_empresa", companyId)
-        .in("numero", phones)
-    : { data: [], error: null };
-  if (leadResult.error) throw new Error(leadResult.error.message);
-  const leadsByPhone = new Map(
-    (leadResult.data ?? []).map((lead) => [digitsOnly(lead.numero), lead] as const),
-  );
+  // Keep new arrivals out of subsequent pages of the same report.
+  let snapshot: number | null;
+  if (args["ate_id"] != null) {
+    snapshot = requiredPositiveInt(args["ate_id"], "ate_id");
+  } else {
+    const latest = await period("id").order("id", { ascending: false }).limit(1);
+    if (latest.error) throw new Error(latest.error.message);
+    snapshot = latest.data[0]?.id ?? null;
+  }
 
   const conversations = new Map<
     string,
@@ -302,52 +297,108 @@ async function listConversations(identity: ConnectorIdentity, args: Record<strin
     }
   >();
 
-  for (const row of rows) {
-    const ref = row.numero;
-    if (!ref) continue;
-    const phone = phoneFromChat(row, companyId);
-    const lead = leadsByPhone.get(phone);
-    const timestamp = row.time ?? row.created_at;
-    let current = conversations.get(ref);
-    if (!current) {
-      current = {
-        lead_id: lead?.id ?? null,
-        nome: lead?.nome ?? null,
-        conversation_ref: ref,
-        cliente: maskContact(phone || ref),
-        telefone_busca: phone,
-        inicio: timestamp,
-        fim: timestamp,
-        total_mensagens: 0,
-        mensagens_cliente: 0,
-        mensagens_ia: 0,
-        mensagens_atendente: 0,
-        mensagens_automacao: 0,
-        mensagens_indeterminada: 0,
-        ultima_mensagem: truncateText(messageToText(row.message), MAX_PREVIEW_LENGTH),
-      };
-      conversations.set(ref, current);
+  let read = 0;
+  while (snapshot !== null) {
+    const result = await period(CHAT_FIELDS)
+      .eq("transport.tenant_id", companyId)
+      .lte("id", snapshot)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(read, read + MESSAGE_BATCH_SIZE - 1);
+    if (result.error) throw new Error(result.error.message);
+    const rows = result.data as ChatRow[];
+    if (!rows.length) break;
+    read += rows.length;
+    for (const row of rows) {
+      const ref = row.numero;
+      if (!ref || isInternalMessage(row)) continue;
+      const phone = phoneFromChat(row, companyId);
+      const timestamp = row.time ?? row.created_at;
+      let current = conversations.get(ref);
+      if (!current) {
+        current = {
+          lead_id: null,
+          nome: null,
+          conversation_ref: ref,
+          cliente: maskContact(phone || ref),
+          telefone_busca: phone,
+          inicio: timestamp,
+          fim: timestamp,
+          total_mensagens: 0,
+          mensagens_cliente: 0,
+          mensagens_ia: 0,
+          mensagens_atendente: 0,
+          mensagens_automacao: 0,
+          mensagens_indeterminada: 0,
+          ultima_mensagem: truncateText(messageToText(row.message), MAX_PREVIEW_LENGTH),
+        };
+        conversations.set(ref, current);
+      }
+      current.inicio = timestamp < current.inicio ? timestamp : current.inicio;
+      current.fim = timestamp > current.fim ? timestamp : current.fim;
+      current.total_mensagens += 1;
+      current[`mensagens_${messageAuthor(row)}`] += 1;
     }
-    current.inicio = timestamp < current.inicio ? timestamp : current.inicio;
-    current.fim = timestamp > current.fim ? timestamp : current.fim;
-    current.total_mensagens += 1;
-    current[`mensagens_${messageAuthor(row)}`] += 1;
   }
 
+  const byPhone = new Map<string, { id: number; nome: string | null }>();
+  const phones = [
+    ...new Set(
+      [...conversations.values()].map((c) => c.telefone_busca).filter((p) => p.length >= 8),
+    ),
+  ];
+  for (let i = 0; i < phones.length; i += 100) {
+    const leads = await supabaseAdmin
+      .from("lead")
+      .select("id,nome,numero")
+      .eq("id_empresa", companyId)
+      .in("numero", phones.slice(i, i + 100));
+    if (leads.error) throw new Error(leads.error.message);
+    for (const lead of leads.data) byPhone.set(digitsOnly(lead.numero), lead);
+  }
+  const matches = [...conversations.values()]
+    .filter((conversation) => {
+      const lead = byPhone.get(conversation.telefone_busca);
+      conversation.lead_id = lead?.id ?? null;
+      conversation.nome = lead?.nome ?? null;
+      return (
+        !search ||
+        conversation.nome?.toLocaleLowerCase("pt-BR").includes(search) ||
+        (!!searchDigits && conversation.telefone_busca.includes(searchDigits))
+      );
+    })
+    .sort(
+      (a, b) => b.fim.localeCompare(a.fim) || a.conversation_ref.localeCompare(b.conversation_ref),
+    );
+  const more = offset + limit < matches.length;
   return {
     id_empresa: companyId,
     data_inicio: dateFrom,
     data_fim: dateTo,
-    limitado_a_mensagens_recentes: result.data?.length === MAX_LIST_MESSAGES,
-    conversas: [...conversations.values()]
-      .filter((conversation) => {
-        if (!search) return true;
-        if (conversation.nome?.toLocaleLowerCase("pt-BR").includes(search)) return true;
-        return !!searchDigits && conversation.telefone_busca.includes(searchDigits);
-      })
-      .sort((left, right) => right.fim.localeCompare(left.fim))
-      .slice(0, limit)
-      .map(({ telefone_busca: _telefoneBusca, ...conversation }) => conversation),
+    limitado_a_mensagens_recentes: false,
+    total_conversas: matches.length,
+    pagina: page,
+    limite: limit,
+    ate_id: snapshot,
+    tem_mais: more,
+    proxima_pagina: more ? page + 1 : null,
+    proxima_consulta: more
+      ? {
+          id_empresa: companyId,
+          data_inicio: dateFrom,
+          data_fim: dateTo,
+          busca: search,
+          pagina: page + 1,
+          limite: limit,
+          ate_id: snapshot,
+        }
+      : null,
+    orientacao: more
+      ? "Resultado parcial. Continue com listar_conversas usando proxima_consulta até tem_mais ser false."
+      : "Fim da lista. Confira as referências distintas coletadas com total_conversas.",
+    conversas: matches
+      .slice(offset, offset + limit)
+      .map(({ telefone_busca: _phone, ...conversation }) => conversation),
   };
 }
 
@@ -853,13 +904,15 @@ const tools = [
   {
     name: "listar_conversas",
     description:
-      "Lista conversas por período com contagens separadas de cliente, atendente humano, automação, IA e autoria indeterminada.",
+      "Lista conversas por período UTC e contagens por autor. total_conversas cobre todo o filtro. Para analisar todas, repita listar_conversas com proxima_consulta enquanto tem_mais for true. Confira o total de conversation_ref distintas. Se interromper, informe a cobertura parcial.",
     inputSchema: {
       type: "object",
       properties: {
         id_empresa: { type: "integer", minimum: 1 },
         data_inicio: { type: "string", description: "Data inicial no formato YYYY-MM-DD." },
         data_fim: { type: "string", description: "Data final no formato YYYY-MM-DD." },
+        pagina: { type: "integer", minimum: 1, default: 1 },
+        ate_id: { type: "integer", minimum: 1, description: "Omita na primeira página. Repita o valor recebido nas seguintes." },
         busca: {
           type: "string",
           maxLength: 180,
