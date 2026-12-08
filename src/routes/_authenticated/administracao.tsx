@@ -1,3 +1,4 @@
+import { ProspectPrompt } from "@/hml/prospect-prompt";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { ConfigHeader, ConfigSection, ConfigStatus, ConfigTabs } from "@/components/config-presentation";
@@ -138,6 +139,7 @@ function CompanyAdministration({ companyId }: { companyId: number }) {
         </div>
         <p className="text-xs text-muted-foreground">O status considera os módulos configurados e a habilitação existente no HUB.</p>
       </div>
+      {companyId === 35 && isAdmin && <ProspectPrompt />}
       <ConfigTabs label="Seções da administração" value={tab} onChange={setTab} items={[
         { value: "dados", label: "Dados da empresa" },
         { value: "empreendimentos", label: "Empreendimentos" },

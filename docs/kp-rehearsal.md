@@ -1,5 +1,7 @@
 # Simulação da Prospecção 1
-A autorização depende do canal e do número configurado em private.kp_test_operator e no roteador do webhook. Cadastre os dois juntos. Não versione números pessoais.
-Use /iniciar ou /reiniciar para abrir uma sessão de texto de 24 horas. /sair encerra a sessão e apaga o contexto da simulação. Fora da sessão o fluxo normal permanece ativo.
-A abertura usa o texto atual da etapa zero. As três etapas de classificação são copiadas do fluxo de respostas na implantação. Sincronize essas etapas se a classificação mudar. A transferência e a parada são simuladas. Não há follow-ups automáticos, aviso à equipe ou criação de lead de teste.
-Para conferir falhas do provedor, consulte o código HTTP de net._http_response pelo last_request. Não repita um envio incerto. O teste SQL substitui o envio por uma operação local e executa em transação revertida.
+
+O operador autorizado usa /iniciar, /reiniciar e /sair. A abertura reproduz o texto do template zero. A sessão de texto dura 24 horas. Reiniciar ou sair limpa o contexto e invalida respostas pendentes. A simulação não agenda reuniões, cria oportunidades ou envia avisos à equipe.
+
+O cadastro Atendimento do Painel Katsuki IA e o editor de superadministradores no Hub compartilham prompt_especifico da empresa 35. Cada turno relê o texto. A simulação usa GPT-4.1 mini com saída estruturada. O histórico anterior continua no contexto até reiniciar. Os templates e as regras da campanha real permanecem separados.
+
+Aplique a migração de prompt e a transformação rehearsal de scripts/shared-ana-prompt.mjs apenas sobre o fluxo de teste original instalado por scripts/kp-rehearsal.mjs. Não versione a definição completa do webhook. O script SQL test-ana-prompt.sql usa rollback e substitui o transporte para testar sem enviar mensagens.
