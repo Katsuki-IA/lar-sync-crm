@@ -1,3 +1,4 @@
+import { IncomingMedia } from "@/components/incoming-media";
 import { ConversationListViewport, orderConversations, type ConversationOrder } from "@/components/conversation-list-viewport";
 import {messageToText,isToolMessage,isEmptyInternalAiMessage,parseDateValue,MessageContent} from "@/components/conversation-message-content";
 // Native Conversations activated only in HML; production route remains separate.
@@ -856,7 +857,7 @@ function ConversationsWorkspace() {
                                 deliveryFailed && "border border-destructive/50 bg-destructive/10",
                               )}
                             >
-                              {text.trim().toLowerCase() === "[audio]"
+                              {message.source === "hub_incoming_media" ? <IncomingMedia leadId={selectedConversation.lead_id} chatId={message.id}/> : text.trim().toLowerCase() === "[audio]"
                                 ? <ConversationAudio leadId={selectedConversation.lead_id} chatId={message.id} />
                                 : getConversationAttachment(message.message)
                                 ? <ConversationAttachment attachment={getConversationAttachment(message.message)!} />

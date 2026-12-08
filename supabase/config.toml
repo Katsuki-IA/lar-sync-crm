@@ -50,3 +50,6 @@ verify_jwt = false
 
 [functions.conversation-audio]
 verify_jwt = true
+
+[functions.conversation-incoming-media]
+verify_jwt = false

@@ -1,3 +1,4 @@
+import { IncomingMedia } from "@/components/incoming-media";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { db, secondaryClass } from "@/hml/modules";
@@ -112,7 +113,7 @@ export function LeadConversation({
                   {row.source === "hub_human" ? "Equipe" : outgoing ? "Atendimento IA" : "Lead"} Â·{" "}
                   {date instanceof Date ? date.toLocaleString("pt-BR") : "Data indisponÃ­vel"}
                 </p>
-                {text.trim().toLowerCase() === "[audio]" && context.data ? (
+                {row.source === "hub_incoming_media" && context.data ? <IncomingMedia leadId={context.data.lead_id} chatId={row.id}/> : text.trim().toLowerCase() === "[audio]" && context.data ? (
                   <ConversationAudio leadId={context.data.lead_id} chatId={"chat-" + row.id} />
                 ) : attachment ? (
                   <ConversationAttachment attachment={attachment} />
