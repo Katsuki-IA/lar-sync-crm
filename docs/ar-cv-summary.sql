@@ -1,5 +1,5 @@
--- Aggregate only. No phone numbers, client names, credentials or cross-company selector.
-create function private.ar_cv_summary() returns jsonb language plpgsql stable security definer
+-- Superadmin only. Include CV identifiers for overdue active leads, never contact details.
+create or replace function private.ar_cv_summary() returns jsonb language plpgsql stable security definer
 set search_path=pg_catalog,private as $$
 declare result jsonb;
 begin
@@ -15,7 +15,10 @@ begin
    count(*) filter(where s.day-p.last_record::date between 0 and 7) as recent,
    count(*) filter(where s.day-p.last_record::date between 8 and 30) as overdue,
    count(*) filter(where s.day-p.last_record::date>30) as critical,
-   count(p.lead) filter(where p.last_record is null or p.last_record::date>s.day) as unknown
+   count(p.lead) filter(where p.last_record is null or p.last_record::date>s.day) as unknown,
+   coalesce(jsonb_agg(jsonb_build_object('id',p.lead,'days',s.day-p.last_record::date,
+     'date',to_char(p.last_record,'DD/MM/YYYY')) order by p.last_record,p.lead)
+     filter(where p.stage not in (3,6) and s.day-p.last_record::date>30),'[]'::jsonb) as priorities
   from ar_cv_broker b join ar_cv_team t using(manager_id) cross join snapshot s
   left join ar_cv_portfolio p on p.broker=b.broker
   group by b.broker,t.manager_id,p.stage,p.stage_name
@@ -26,7 +29,7 @@ begin
 end $$;
 revoke all on function private.ar_cv_summary() from public,anon;
 grant execute on function private.ar_cv_summary() to authenticated;
-create function public.hub_ar_cv_summary() returns jsonb language sql stable security invoker
+create or replace function public.hub_ar_cv_summary() returns jsonb language sql stable security invoker
 set search_path='' as $$select private.ar_cv_summary()$$;
 revoke all on function public.hub_ar_cv_summary() from public,anon;
 grant execute on function public.hub_ar_cv_summary() to authenticated;
