@@ -5,8 +5,7 @@ CREATE OR REPLACE FUNCTION private.hub_crm_required(v text)
  SET search_path TO ''
 AS $function$
  select case v when 'cv' then array['cv_crm_url','cv_crm_token','cv_crm_email'] when 'c2s' then array['c2s_crm_url','c2s_crm_token'] when 'climbe' then array['climbe_crm_url','climbe_crm_token','pipeline_id'] when 'kommo' then array['cv_crm_url','cv_crm_token','pipeline_id'] when 'rd' then array['rd_hub_access_token'] when 'loft' then array['loft_crm_url','loft_crm_token','loft_corretor_id'] when 'facilita' then array['facilita_crm_url','facilita_crm_token','facilita_crm_api','facilita_crm_instance'] else '{}'::text[] end
-$function$
-;
+$function$;
 CREATE OR REPLACE FUNCTION private.hub_integration_overview_native(p_company bigint)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -36,8 +35,7 @@ begin
  'fields',fields,'missing',missing,'configured',coalesce(provider in ('katsuki','cv','c2s','kommo','climbe','rd','loft') and cardinality(missing)=0 and n<=1 and (provider<>'katsuki' or (m->>'crm')::boolean) and (provider='katsuki' or n=1),false),
  'externalDeliveryEnabled',false,'secretary',(select jsonb_build_object('provider',ch.provider,'instance',ch.instance,'enabled',ch.enabled,'autoSend',ch.auto_send) from public.hub_whatsapp_channels ch where ch.id_empresa=p_company),'history','[]'::jsonb,
  'officialWhatsapp',jsonb_build_object('phoneConfigured',nullif(trim(e->>'id_phone_number'),'') is not null,'accessTokenConfigured',coalesce(length(c->>'whatsapp_access_token'),0)>0));
-end $function$
-;
+end $function$;
 CREATE OR REPLACE FUNCTION private.hub_save_crm_connection_native(p_company bigint, p_provider text, p_values jsonb, p_revision text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -60,24 +58,7 @@ begin
  if p_provider='climbe' then
    p_values:=p_values||jsonb_build_object('climbe_crm_url','https://api.wts.chat');
    if not exists (select 1 from public.credentials c where c.id_empresa=p_company
-     and coalesce(nullif(trim(p_values->>'pipeline_id'),''),c.pipeline_id::text) ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}private.hub_crm_required(p_provider);
- if p_provider='rd' then allowed:=allowed||array['rd_crm_access_token','rd_user_id','rd_hub_client_id','rd_hub_client_secret','rd_hub_refresh_token'];end if;
- for k in select jsonb_object_keys(p_values) loop
- if not k=any(allowed) or jsonb_typeof(p_values->k) is distinct from 'string' or length(p_values->>k)>4000 then raise exception 'Campo inválido' using errcode='22023';end if;
- if length(trim(p_values->>k))>0 then
- if k like '%_url' and p_values->>k !~ '^https://[^/?#@:[:space:]]+([/][^?#[:space:]]*)?$' then raise exception 'Use URL HTTPS sem senha ou parâmetros';end if;
- patch:=patch||jsonb_build_object(k,trim(p_values->>k));changed:=array_append(changed,k);
- end if;end loop;
- if cardinality(changed)>0 then
- -- Identifiers come only from the fixed provider allowlist; values are bound.
- select string_agg(format('%I=(jsonb_populate_record(null::public.credentials,$1)).%I',x,x),',') into assignments from unnest(changed)x;
- execute format('update public.credentials set %s where id_empresa=$2',assignments) using patch,p_company;
- end if;
- update public.empresa_dados set default_crm=p_provider,updated_at=now() where id=p_company;
- insert into private.hub_connection_audit(id_empresa,actor_id,provider,changed_fields) values(p_company,actor.id,p_provider,changed);
- return private.hub_integration_overview_native(p_company);
-end $function$
-
+     and coalesce(nullif(trim(p_values->>'pipeline_id'),''),c.pipeline_id::text) ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
      and coalesce(nullif(trim(p_values->>'climbe_crm_token'),''),nullif(trim(c.climbe_crm_token),'')) is not null)
    then raise exception 'Informe o token e o UUID do painel Climbe'; end if;
  end if;
@@ -97,5 +78,4 @@ end $function$
  update public.empresa_dados set default_crm=p_provider,updated_at=now() where id=p_company;
  insert into private.hub_connection_audit(id_empresa,actor_id,provider,changed_fields) values(p_company,actor.id,p_provider,changed);
  return private.hub_integration_overview_native(p_company);
-end $function$
-;
+end $function$;
