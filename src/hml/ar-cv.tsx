@@ -151,7 +151,21 @@ export function ArPortfolio() {
             </select>
           </label>
           <pre className="mt-3 whitespace-pre-wrap rounded-lg bg-muted p-4 font-sans text-sm">
-            {msg}
+            {msg.split(/(https:\/\/ar\.cvcrm\.com\.br\/[^\s]+)/g).map((part, i) =>
+              i % 2 ? (
+                <a
+                  key={i}
+                  className="break-all underline text-primary"
+                  href={part}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {part}
+                </a>
+              ) : (
+                part
+              ),
+            )}
           </pre>
           <button
             type="button"

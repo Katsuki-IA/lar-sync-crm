@@ -15,6 +15,26 @@ const a: Row = {
   unknown: 0,
 };
 const b = { ...a, broker: 24, label: "Cláudio", critical: 0, recent: 1 };
+it("lista apenas os casos ativos do corretor acima de 30 dias, do mais antigo ao mais recente", () => {
+  const date = "01/10/2026";
+  const rows = [
+    {
+      ...a,
+      priorities: [
+        { id: 101, days: 31, date },
+        { id: 102, days: 30, date },
+      ],
+    },
+    { ...a, stage: 8, priorities: [{ id: 103, days: 68, date }] },
+    { ...a, stage: 3, priorities: [{ id: 104, days: 60, date }] },
+    { ...b, priorities: [{ id: 105, days: 62, date }] },
+  ];
+  const text = preview(rows, "hoje", 222);
+  expect(text).toContain("Registro até 7 dias");
+  expect(text.match(/Lead #\d+/g)).toEqual(["Lead #103", "Lead #101"]);
+  expect(text).toMatch(/https:\/\/ar\.cvcrm\.com\.br\/\S*103/);
+  expect(preview(rows, "hoje")).not.toContain("Lead #");
+});
 it("separa vendas e descartes dos prazos", () =>
   expect(totals([a, b, { ...a, stage: 3 }, { ...a, stage: 6 }])).toMatchObject({
     active: 2,

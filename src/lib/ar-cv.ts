@@ -1,4 +1,7 @@
+export const leadUrl = (id: number) =>
+  "https://ar.cvcrm.com.br/gestor/comercial/leads/" + id + "/administrar";
 export type Row = {
+  priorities?: { id: number; days: number; date: string }[];
   broker: number;
   label: string;
   team: string;
@@ -62,7 +65,7 @@ export function preview(rows: Row[], day: string, broker?: number) {
       (broker === undefined ? "da sua equipe." : "da sua carteira."),
     "",
     "📥 Carteira ativa — " + t.active,
-    "✅ Registro há até 7 dias — " + t.recent,
+    "✅ Registro até 7 dias — " + t.recent,
     "🟡 De 8 a 30 dias — " + t.overdue,
     "🔴 Mais de 30 dias — " + t.critical,
     "⚪ Sem data válida — " + t.unknown,
@@ -102,14 +105,31 @@ export function preview(rows: Row[], day: string, broker?: number) {
       t.discarded +
       " em Descartado.",
   );
-  if (t.critical)
+  if (t.critical) {
     lines.push(
       "",
-      "🎯 Prioridade de hoje — revisar os " +
+      "🎯 Prioridade de hoje — revisar " +
         t.critical +
-        " casos com mais de 30 dias sem registro.",
+        (t.critical === 1 ? " caso" : " casos") +
+        " com mais de 30 dias sem registro.",
     );
-  else if (t.unknown || t.overdue)
+    if (broker !== undefined) {
+      const cases = selected
+        .filter((r) => r.stage !== 3 && r.stage !== 6)
+        .flatMap((r) => (r.priorities ?? []).map((item) => ({ ...item, stage: r.stage_name })))
+        .filter((item) => item.days > 30 && Number.isSafeInteger(item.id) && item.id > 0)
+        .sort((a, b) => b.days - a.days || a.id - b.id);
+      if (cases.length === t.critical) {
+        for (const item of cases)
+          lines.push(
+            "",
+            "Lead #" + item.id + " · " + item.days + " dias · " + item.stage,
+            "Último registro em " + item.date,
+            leadUrl(item.id),
+          );
+      } else lines.push("Lista indisponível nesta leitura. Consulte a carteira no CV.");
+    }
+  } else if (t.unknown || t.overdue)
     lines.push("", "🎯 Confira os casos sem registro recente e programe os retornos.");
   lines.push(
     "",
