@@ -1,4 +1,4 @@
-export const crmNames:Record<string,string>={katsuki:'Katsuki',cv:'CV',c2s:'C2S',kommo:'Kommo',rd:'RD Station',loft:'Loft / Vista',facilita:'Facilita'};
+export const crmNames:Record<string,string>={katsuki:'Katsuki',cv:'CV',c2s:'C2S',climbe:'Climbe Sales',kommo:'Kommo',rd:'RD Station',loft:'Loft / Vista',facilita:'Facilita'};
 export function integrationPresentation(data:{provider:string|null;crmModule:boolean;configured:boolean}) {
  const legacyKatsuki=data.provider==='katsuki'&&!data.crmModule;
  return {
