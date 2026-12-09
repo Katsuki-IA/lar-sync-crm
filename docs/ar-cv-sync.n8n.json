@@ -1,0 +1,65 @@
+{
+  "name": "Hub | Andrade Ribeiro 19 | Carteiras CV · somente leitura",
+  "nodes": [
+    {
+      "id": "a0dd309b-dae4-4818-a473-78aae134c241",
+      "name": "Verificar sincronização",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dea99ae3-b49d-454c-854a-2a3edcf57480",
+      "name": "Atualizar carteiras AR",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        280,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select private.ar_cv_tick() as status",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Verificar sincronização": {
+      "main": [
+        [
+          {
+            "node": "Atualizar carteiras AR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  }
+}

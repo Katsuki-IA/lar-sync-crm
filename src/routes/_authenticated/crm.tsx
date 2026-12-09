@@ -1,3 +1,4 @@
+import { ArPortfolio } from "@/hml/ar-cv";
 import { loadFunnels, moveLead, attendanceStage, readPages } from "@/hml/unified-stages";
 import { useCompanyModules } from "@/hml/modules";
 import { AttendanceColumn } from "@/components/attendance-column";
@@ -57,7 +58,10 @@ function CommercialPage() {
       />
     );
   return activeEmpresaId ? (
-    <CommercialWorkspace key={activeEmpresaId} companyId={activeEmpresaId} />
+    <>
+      {activeEmpresaId === 19 && <ArPortfolio />}
+      <CommercialWorkspace key={activeEmpresaId} companyId={activeEmpresaId} />
+    </>
   ) : null;
 }
 function CommercialWorkspace({ companyId }: { companyId: number }) {
