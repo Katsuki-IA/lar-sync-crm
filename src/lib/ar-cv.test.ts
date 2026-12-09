@@ -25,14 +25,17 @@ it("lista apenas os casos ativos do corretor acima de 30 dias, do mais antigo ao
         { id: 102, days: 30, date },
       ],
     },
-    { ...a, stage: 8, priorities: [{ id: 103, days: 68, date }] },
+    { ...a, stage: 8, priorities: [{ id: 103, phone: "+55 (41) 99999-1234", days: 68, date }] },
     { ...a, stage: 3, priorities: [{ id: 104, days: 60, date }] },
-    { ...b, priorities: [{ id: 105, days: 62, date }] },
+    { ...b, priorities: [{ id: 105, phone: "41999992222", days: 62, date }] },
   ];
   const text = preview(rows, "hoje", 222);
   expect(text).toContain("Registro até 7 dias");
   expect(text.match(/Lead #\d+/g)).toEqual(["Lead #103", "Lead #101"]);
-  expect(text).toMatch(/https:\/\/ar\.cvcrm\.com\.br\/\S*103/);
+  expect(text.match(/https:\/\/wa\.me\/\d+/g)).toEqual(["https://wa.me/5541999991234"]);
+  expect(text).toContain("Telefone indisponível");
+  expect(text).not.toContain("cvcrm.com.br");
+  expect(preview(rows, "hoje")).not.toContain("wa.me");
   expect(preview(rows, "hoje")).not.toContain("Lead #");
 });
 it("separa vendas e descartes dos prazos", () =>

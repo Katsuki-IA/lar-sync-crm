@@ -1,7 +1,10 @@
-export const leadUrl = (id: number) =>
-  "https://ar.cvcrm.com.br/gestor/comercial/leads/" + id + "/administrar";
+function whatsapp(phone?: string | null) {
+  const value = (phone ?? "").replace(/[\s().-]/g, "");
+  const match = /^(?:\+?55)?([1-9][1-9](?:9\d{8}|[2-5]\d{7}))$/.exec(value);
+  return match ? "💬 https://wa.me/55" + match[1] : "Telefone indisponível ou inválido no CV.";
+}
 export type Row = {
-  priorities?: { id: number; days: number; date: string }[];
+  priorities?: { id: number; days: number; date: string; phone?: string | null }[];
   broker: number;
   label: string;
   team: string;
@@ -125,7 +128,7 @@ export function preview(rows: Row[], day: string, broker?: number) {
             "",
             "Lead #" + item.id + " · " + item.days + " dias · " + item.stage,
             "Último registro em " + item.date,
-            leadUrl(item.id),
+            whatsapp(item.phone),
           );
       } else lines.push("Lista indisponível nesta leitura. Consulte a carteira no CV.");
     }

@@ -26,12 +26,12 @@ create table private.ar_cv_pages (
 create table private.ar_cv_portfolio (
  lead bigint primary key, broker int not null references private.ar_cv_broker,
  stage int not null, stage_name text not null, created_cv timestamp,
- last_record timestamp, projects text[]
+ last_record timestamp, projects text[], phone text
 );
 create table private.ar_cv_stage (like private.ar_cv_portfolio including all);
 revoke all on private.ar_cv_team,private.ar_cv_broker,private.ar_cv_state,private.ar_cv_pages,
  private.ar_cv_portfolio,private.ar_cv_stage from public,anon,authenticated;
-create function private.ar_cv_tick() returns text language plpgsql security invoker
+create or replace function private.ar_cv_tick() returns text language plpgsql security invoker
 set search_path=pg_catalog,private as $$
 declare s ar_cv_state; p ar_cv_pages; r net._http_response; j jsonb; n int; cnt int; err text;
 begin
@@ -61,7 +61,8 @@ begin
    select (l->>'idlead')::bigint,(l#>>'{corretor,id}')::int,(l#>>'{situacao,id}')::int,
     l#>>'{situacao,nome}',nullif(l->>'data_cad','')::timestamp,
     (select max(nullif(i->>'data_cad','')::timestamp) from jsonb_array_elements(coalesce(nullif(l->'interacao','null'),'[]')) i),
-    array(select e->>'nome' from jsonb_array_elements(coalesce(nullif(l->'empreendimento','null'),'[]')) e)
+    array(select e->>'nome' from jsonb_array_elements(coalesce(nullif(l->'empreendimento','null'),'[]')) e),
+    case when (l#>>'{situacao,id}')::int not in (3,6) then l->>'telefone' end
    from jsonb_array_elements(coalesce(nullif(j->'leads','null'),'[]')) l
    where (l#>>'{corretor,id}')::int=p.broker;
    get diagnostics cnt=row_count;

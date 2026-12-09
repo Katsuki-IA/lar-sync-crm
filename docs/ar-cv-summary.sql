@@ -1,4 +1,6 @@
--- Superadmin only. Include CV identifiers for overdue active leads, never contact details.
+-- Superadmin only. Contact details limited to overdue active leads.
+alter table private.ar_cv_portfolio add column if not exists phone text;
+alter table private.ar_cv_stage add column if not exists phone text;
 create or replace function private.ar_cv_summary() returns jsonb language plpgsql stable security definer
 set search_path=pg_catalog,private as $$
 declare result jsonb;
@@ -16,7 +18,7 @@ begin
    count(*) filter(where s.day-p.last_record::date between 8 and 30) as overdue,
    count(*) filter(where s.day-p.last_record::date>30) as critical,
    count(p.lead) filter(where p.last_record is null or p.last_record::date>s.day) as unknown,
-   coalesce(jsonb_agg(jsonb_build_object('id',p.lead,'days',s.day-p.last_record::date,
+   coalesce(jsonb_agg(jsonb_build_object('phone',p.phone,'id',p.lead,'days',s.day-p.last_record::date,
      'date',to_char(p.last_record,'DD/MM/YYYY')) order by p.last_record,p.lead)
      filter(where p.stage not in (3,6) and s.day-p.last_record::date>30),'[]'::jsonb) as priorities
   from ar_cv_broker b join ar_cv_team t using(manager_id) cross join snapshot s
