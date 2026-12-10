@@ -1,0 +1,565 @@
+{
+  "name": "Lembrete de Agendamento",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "followup_agendamento",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        10656,
+        4576
+      ],
+      "id": "6b2a2d73-7da4-4c39-b547-dfe25f6188d5",
+      "name": "Webhook",
+      "webhookId": "4092cf30-b331-48e5-bd27-2aebdeb63c10"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "36aebed6-5fbf-4468-b799-44c2bb8edc4b",
+              "name": "id",
+              "value": "={{ $json.body.agendamento.id }}",
+              "type": "string"
+            },
+            {
+              "id": "8ec9db2f-f4c7-4ff2-ad20-29f2242660ac",
+              "name": "nome",
+              "value": "={{ $json.body.agendamento.nome }}",
+              "type": "string"
+            },
+            {
+              "id": "aedf3787-10d4-42f1-b6f2-90581ccd5440",
+              "name": "numero",
+              "value": "={{ $json.body.agendamento.numero }}",
+              "type": "string"
+            },
+            {
+              "id": "aa8bf5b3-bff9-4ef6-bfb8-881e1c019337",
+              "name": "empreendimento",
+              "value": "={{ $json.body.agendamento.empreendimento }}",
+              "type": "string"
+            },
+            {
+              "id": "82649432-7eb6-47e3-bf7e-3382d708e029",
+              "name": "data_formatada",
+              "value": "={{ $json.body.agendamento.data_formatada }}",
+              "type": "string"
+            },
+            {
+              "id": "1b168460-713c-499a-aa11-0942a24ac83f",
+              "name": "hora_formatada",
+              "value": "={{ $json.body.agendamento.hora_formatada }}",
+              "type": "string"
+            },
+            {
+              "id": "1052451a-af6d-4588-b790-610ca4e90122",
+              "name": "data_agendamento",
+              "value": "={{ $json.body.agendamento.data_agendamento }}",
+              "type": "string"
+            },
+            {
+              "id": "17c53546-6d95-4bfb-b5ae-3ec09a24568b",
+              "name": "whatsapp_token",
+              "value": "={{ $json.body.agendamento.whatsapp_access_token }}",
+              "type": "string"
+            },
+            {
+              "id": "6cd71834-b717-4dd5-9cb1-bd7380102109",
+              "name": "whatsapp_id",
+              "value": "={{ $json.body.agendamento.whatsapp_business_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        11088,
+        4576
+      ],
+      "id": "fca98ba1-819a-4b5c-ad94-58565816d696",
+      "name": "Dados"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v18.0/{{ $('Dados').first().json.whatsapp_id }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Dados').first().json.whatsapp_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "specifyBody": "json",
+        "jsonBody": "={{ {messaging_product:'whatsapp',to:String($('Dados').first().json.numero),type:'template',template:{name:$json.template_name,language:{code:'pt_BR'},components:[{type:'body',parameters:['nome','hora_formatada'].map(k=>({type:'text',text:String($('Dados').first().json[k])}))}]}} }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        11472,
+        4576
+      ],
+      "id": "afa36d69-0ed0-4fe6-adc7-61df1c04cce4",
+      "name": "Envia Aviso Agendamento"
+    },
+    {
+      "id": "visit-fix-Lembrete---Resolver-conversa",
+      "name": "Lembrete - Resolver conversa",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        900,
+        900
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with candidate as (\n select a.*, (a.day=(clock_timestamp() at time zone 'America/Sao_Paulo')::date) as today,\n t.today as same_body,t.tomorrow,t.checked_at\n from public.agendamento a join public.lead l on l.id=a.id_lead and l.id_empresa=a.id_empresa\n join public.credentials c on c.id_empresa=a.id_empresa\n left join private.visit_templates t on t.waba=c.waba_id::text\n where a.id=$1::bigint and a.deleted_at is null and l.numero=$2::text\n and c.whatsapp_business_id::text=$3::text and to_char(a.time,'HH24\"h\"MI')=$4::text\n and coalesce(l.nome,'Cliente')=$5::text and to_char(a.day,'DD/MM/YYYY')=$6::text\n and a.day between (now() at time zone 'America/Sao_Paulo')::date and (now() at time zone 'America/Sao_Paulo')::date+1\n and a.day+a.time>(clock_timestamp() at time zone 'America/Sao_Paulo')\n), claimed as (\n insert into private.visit_delivery(company,lead,appointment,visit_day,visit_time,body)\n select id_empresa,id_lead,id,day,time,replace(replace(case when today then same_body else coalesce(tomorrow,\n 'Lembrete de visita amanhã às {{2}} (template lembrete_agendamento para {{1}})') end,'{{1}}',$5::text),'{{2}}',$4::text)\n from candidate where not today or (same_body is not null and checked_at>now()-interval '25 hours')\n on conflict do nothing returning *\n) select id,company company_id,lead lead_id,body reminder_text,\n case when visit_day=(now() at time zone 'America/Sao_Paulo')::date then 'lembrete_agendamento_hoje' else 'lembrete_agendamento' end template_name from claimed",
+        "options": {
+          "queryReplacement": "={{ [Number($('Dados').first().json.id),String($('Dados').first().json.numero),String($('Dados').first().json.whatsapp_id),String($('Dados').first().json.hora_formatada),String($('Dados').first().json.nome),String($('Dados').first().json.data_formatada)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      }
+    },
+    {
+      "id": "visit-fix-Lembrete---Validar-aceite-Meta",
+      "name": "Lembrete - Validar aceite Meta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        900
+      ],
+      "parameters": {
+        "jsCode": "const id=$('Envia Aviso Agendamento').first().json.body?.messages?.[0]?.id; if(typeof id!=='string'||!id.trim()) throw Error('Lembrete não aceito pela Meta; histórico não registrado'); return [{json:{meta_message_id:id}}];"
+      }
+    },
+    {
+      "id": "visit-fix-Lembrete---Registrar-no-histo-rico",
+      "name": "Lembrete - Registrar no histórico",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        900,
+        900
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with accepted as (\n update private.visit_delivery d set meta_id=$3::text,cv_state=case when e.default_crm='cv' then 'pending' else 'skip' end\n from public.empresa_dados e where d.id=$5::bigint and e.id=d.company and d.meta_id is null returning d.id\n), saved as (\n insert into private.ai_realtime_history(company_id,lead_id,event_key,role,body,occurred_at)\n select $1::bigint,$2::bigint,'visit-reminder:'||$3::text,'assistant',$4::text,clock_timestamp()\n where exists(select 1 from public.lead where id=$2::bigint and id_empresa=$1::bigint)\n and nullif(btrim($3::text),'') is not null and nullif(btrim($4::text),'') is not null\n on conflict(company_id,lead_id,event_key) do nothing returning *\n), mirrored as (\n insert into public.n8n_chat_conversas(numero,message,time,type,id_empresa,telefone,\n conversation_key,legacy_conversation_key,wa_identity_id,wa_user_id,wa_username)\n select coalesce(l.legacy_conversation_key,l.numero||l.id_empresa::text),to_jsonb(s.body),s.occurred_at,'ai',\n l.id_empresa,l.numero,l.conversation_key,coalesce(l.legacy_conversation_key,l.numero||l.id_empresa::text),\n l.wa_identity_id,l.wa_user_id,l.wa_username from saved s\n join public.lead l on l.id=s.lead_id and l.id_empresa=s.company_id returning id\n) select (select count(*) from saved) as recorded,(select count(*) from mirrored) as mirrored;",
+        "options": {
+          "queryReplacement": "={{ [Number($('Lembrete - Resolver conversa').first().json.company_id),Number($('Lembrete - Resolver conversa').first().json.lead_id),$json.meta_message_id,$('Lembrete - Resolver conversa').first().json.reminder_text,$('Lembrete - Resolver conversa').first().json.id] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      }
+    },
+    {
+      "name": "Sincronizar CV",
+      "id": "fe8d9142-4567-4521-8112-000000000006",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        600
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Fila CV",
+      "id": "fe8d9142-4567-4521-8112-000000000007",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        600
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with pick as (\n select d.id,l.id_crm::text crm,l.numero,c.cv_crm_token token,c.cv_crm_email email,rtrim(c.cv_crm_url,'/') url\n from private.visit_delivery d join public.lead l on l.id=d.lead and l.id_empresa=d.company\n join public.credentials c on c.id_empresa=d.company join public.empresa_dados e on e.id=d.company\n where d.cv_state='pending' and d.next_try<=now() and d.attempts<5 and e.default_crm='cv'\n and l.id_crm::text ~ '^[1-9][0-9]*$' and c.cv_crm_url ~ '^https://[a-zA-Z0-9-]+[.]cvcrm[.]com[.]br/?$'\n and nullif(c.cv_crm_token,'') is not null and nullif(c.cv_crm_email,'') is not null\n order by d.next_try limit 1 for update of d skip locked\n) update private.visit_delivery d set attempts=attempts+1,next_try=now()+interval '10 minutes'\n from pick p where d.id=p.id returning d.id,d.body,d.attempts,p.crm,p.numero,p.token,p.email,p.url",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      }
+    },
+    {
+      "name": "Consultar CV",
+      "id": "fe8d9142-4567-4521-8112-000000000008",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        600
+      ],
+      "parameters": {
+        "url": "={{ $('Fila CV').first().json.url + '/api/v1/comercial/leads' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $('Fila CV').first().json.token }}"
+            },
+            {
+              "name": "email",
+              "value": "={{ $('Fila CV').first().json.email }}"
+            },
+            {
+              "name": "origemcv",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "idlead",
+              "value": "={{ $json.crm }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Conferir cadastro",
+      "id": "fe8d9142-4567-4521-8112-000000000009",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        600
+      ],
+      "parameters": {
+        "jsCode": "const validate=function cvIdentity(company, phone, response, expectedId = null) {\n  const digits = v => String(v ?? '').replace(/\\D/g, '');\n  const normalize = v => { let n=digits(v); if(n.startsWith('55') && n.length>=12)n=n.slice(2); if(n.length===11 && n[2]==='9')n=n.slice(0,2)+n.slice(3); return n; };\n  const body=response?.body ?? response;\n  if (response?.statusCode && (response.statusCode<200 || response.statusCode>=300)) throw new Error('CV: consulta falhou');\n  if (body?.sucesso===false || body?.error || body?.erro || Number(body?.codigo)>=400) throw new Error('CV: consulta rejeitada');\n  if (!Array.isArray(body?.leads) || body.leads.length!==1 || Number(body.total ?? 1)!==1) throw new Error('CV: necessário um único cadastro existente; revisar telefone');\n  const lead=body.leads[0], id=String(lead.idlead ?? lead.id ?? '');\n  if (!/^[1-9]\\d*$/.test(id) || !Number.isSafeInteger(Number(id)) || (expectedId!==null && id!==String(expectedId))) throw new Error('CV: ID divergente');\n  if (!/^\\d{10,13}$/.test(digits(phone)) || normalize(phone)!==normalize(lead.telefone ?? lead.celular)) throw new Error('CV: telefone divergente');\n  if (!String(lead.nome ?? '').trim()) throw new Error('CV: nome original ausente');\n  const identity={idlead:Number(id),nome:lead.nome,telefone:digits(lead.telefone ?? lead.celular)};\n  if (String(lead.email ?? '').trim()) identity.email=lead.email;\n  return identity;\n};\nconst q=$('Fila CV').first().json;\nreturn [{json:{...validate(null,q.numero,$json,q.crm),permitir_alteracao:true,reativar_lead:false,converter:false,pausar_hook:true,ignorar_email:true,interacoes:[{tipo:'W',descricao:'WhatsApp • Lembrete de visita\\n'+q.body}]}}];"
+      }
+    },
+    {
+      "name": "Reservar escrita CV",
+      "id": "fe8d9142-4567-4521-8112-000000000010",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        960,
+        600
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update private.visit_delivery set cv_state='review' where id=$1::bigint and attempts=$2::int and cv_state='pending' returning id",
+        "options": {
+          "queryReplacement": "={{ [$('Fila CV').first().json.id,$('Fila CV').first().json.attempts] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      }
+    },
+    {
+      "name": "Registrar no CV",
+      "id": "fe8d9142-4567-4521-8112-000000000011",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        600
+      ],
+      "parameters": {
+        "url": "={{ $('Fila CV').first().json.url + '/api/v1/comercial/leads' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $('Fila CV').first().json.token }}"
+            },
+            {
+              "name": "email",
+              "value": "={{ $('Fila CV').first().json.email }}"
+            },
+            {
+              "name": "origemcv",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Conferir cadastro').first().json }}"
+      }
+    },
+    {
+      "name": "Conferir recibo",
+      "id": "fe8d9142-4567-4521-8112-000000000012",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        600
+      ],
+      "parameters": {
+        "jsCode": "const q=$('Fila CV').first().json;\nif($json.sucesso!==true || String($json.idlead??$json.id)!==String(q.crm) || Number($json.codigo)>=400 || $json.error || $json.erro) throw Error('Conferir histórico no CV antes de repetir a escrita');\nreturn [{json:{id:q.id}}];"
+      }
+    },
+    {
+      "name": "Confirmar CV",
+      "id": "fe8d9142-4567-4521-8112-000000000013",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1680,
+        600
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update private.visit_delivery set cv_state='saved' where id=$1::bigint and cv_state='review' returning id",
+        "options": {
+          "queryReplacement": "={{ [$json.id] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      }
+    },
+    {
+      "name": "Liberar recusa explícita da Meta",
+      "id": "fb03ff76-f5cb-4351-b167-bc15621b7101",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        800,
+        260
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with released as (delete from private.visit_delivery where id=$1::bigint and meta_id is null and $2::boolean returning id) select exists(select from released) released",
+        "options": {
+          "queryReplacement": "={{ [$('Lembrete - Resolver conversa').first().json.id,Boolean($json.statusCode>=400 && $json.statusCode<500 && $json.body?.error && !$json.body?.messages?.[0]?.id)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dados": {
+      "main": [
+        [
+          {
+            "node": "Lembrete - Resolver conversa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envia Aviso Agendamento": {
+      "main": [
+        [
+          {
+            "node": "Liberar recusa explícita da Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lembrete - Resolver conversa": {
+      "main": [
+        [
+          {
+            "node": "Envia Aviso Agendamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lembrete - Validar aceite Meta": {
+      "main": [
+        [
+          {
+            "node": "Lembrete - Registrar no histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sincronizar CV": {
+      "main": [
+        [
+          {
+            "node": "Fila CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fila CV": {
+      "main": [
+        [
+          {
+            "node": "Consultar CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar CV": {
+      "main": [
+        [
+          {
+            "node": "Conferir cadastro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir cadastro": {
+      "main": [
+        [
+          {
+            "node": "Reservar escrita CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar escrita CV": {
+      "main": [
+        [
+          {
+            "node": "Registrar no CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar no CV": {
+      "main": [
+        [
+          {
+            "node": "Conferir recibo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir recibo": {
+      "main": [
+        [
+          {
+            "node": "Confirmar CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Liberar recusa explícita da Meta": {
+      "main": [
+        [
+          {
+            "node": "Lembrete - Validar aceite Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "5kqgdv2SXGanBxGU",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

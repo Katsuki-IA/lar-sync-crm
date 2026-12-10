@@ -1,0 +1,19 @@
+{
+  "name": "lembrete_agendamento_hoje",
+  "language": "pt_BR",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Olá {{1}}, tudo bem? Sua visita está marcada para hoje às {{2}}. Confirma sua presença?",
+      "example": {
+        "body_text": [
+          [
+            "André",
+            "15h30"
+          ]
+        ]
+      }
+    }
+  ]
+}
