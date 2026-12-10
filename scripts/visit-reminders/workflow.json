@@ -217,7 +217,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with pick as (\n select d.id,l.id_crm::text crm,l.numero,c.cv_crm_token token,c.cv_crm_email email,rtrim(c.cv_crm_url,'/') url\n from private.visit_delivery d join public.lead l on l.id=d.lead and l.id_empresa=d.company\n join public.credentials c on c.id_empresa=d.company join public.empresa_dados e on e.id=d.company\n where d.cv_state='pending' and d.next_try<=now() and d.attempts<5 and e.default_crm='cv'\n and l.id_crm::text ~ '^[1-9][0-9]*$' and c.cv_crm_url ~ '^https://[a-zA-Z0-9-]+[.]cvcrm[.]com[.]br/?$'\n and nullif(c.cv_crm_token,'') is not null and nullif(c.cv_crm_email,'') is not null\n order by d.next_try limit 1 for update of d skip locked\n) update private.visit_delivery d set attempts=attempts+1,next_try=now()+interval '10 minutes'\n from pick p where d.id=p.id returning d.id,d.body,d.attempts,p.crm,p.numero,p.token,p.email,p.url",
+        "query": "with pick as (\n select d.id,case when d.company=41 then link.cv_lead_id::text else l.id_crm::text end crm,l.numero,c.cv_crm_token token,c.cv_crm_email email,rtrim(c.cv_crm_url,'/') url\n from private.visit_delivery d join public.lead l on l.id=d.lead and l.id_empresa=d.company\n left join private.inocoop_prospect_cv_activation link on d.company=41 and link.id_empresa=d.company and link.status='completed' and link.phone_key=public.crm_phone_match_key(l.numero)\n join public.credentials c on c.id_empresa=d.company join public.empresa_dados e on e.id=d.company\n where d.cv_state='pending' and d.next_try<=now() and d.attempts<5 and e.default_crm='cv'\n and (case when d.company=41 then link.cv_lead_id::text else l.id_crm::text end) ~ '^[1-9][0-9]*$' and c.cv_crm_url ~ '^https://[a-zA-Z0-9-]+[.]cvcrm[.]com[.]br/?$'\n and nullif(c.cv_crm_token,'') is not null and nullif(c.cv_crm_email,'') is not null\n order by d.next_try limit 1 for update of d skip locked\n) update private.visit_delivery d set attempts=attempts+1,next_try=now()+interval '10 minutes'\n from pick p where d.id=p.id returning d.id,d.body,d.attempts,p.crm,p.numero,p.token,p.email,p.url",
         "options": {}
       },
       "credentials": {
@@ -410,6 +410,45 @@
           "name": "Supabase-unico"
         }
       }
+    },
+    {
+      "name": "Somente visita reservada",
+      "id": "9de13c2e-ccde-45bd-8743-000000000003",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1010,
+        1045
+      ],
+      "parameters": {
+        "jsCode": "return $json.id && $json.template_name ? $input.all() : [];"
+      }
+    },
+    {
+      "name": "Somente pendência CV",
+      "id": "9de13c2e-ccde-45bd-8743-000000000007",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        350,
+        745
+      ],
+      "parameters": {
+        "jsCode": "return $json.id && $json.url && $json.crm ? $input.all() : [];"
+      }
+    },
+    {
+      "name": "Somente escrita reservada",
+      "id": "9de13c2e-ccde-45bd-8743-000000000010",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1070,
+        745
+      ],
+      "parameters": {
+        "jsCode": "return $json.id ? $input.all() : [];"
+      }
     }
   ],
   "connections": {
@@ -450,7 +489,7 @@
       "main": [
         [
           {
-            "node": "Envia Aviso Agendamento",
+            "node": "Somente visita reservada",
             "type": "main",
             "index": 0
           }
@@ -483,7 +522,7 @@
       "main": [
         [
           {
-            "node": "Consultar CV",
+            "node": "Somente pendência CV",
             "type": "main",
             "index": 0
           }
@@ -516,7 +555,7 @@
       "main": [
         [
           {
-            "node": "Registrar no CV",
+            "node": "Somente escrita reservada",
             "type": "main",
             "index": 0
           }
@@ -550,6 +589,39 @@
         [
           {
             "node": "Lembrete - Validar aceite Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Somente visita reservada": {
+      "main": [
+        [
+          {
+            "node": "Envia Aviso Agendamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Somente pendência CV": {
+      "main": [
+        [
+          {
+            "node": "Consultar CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Somente escrita reservada": {
+      "main": [
+        [
+          {
+            "node": "Registrar no CV",
             "type": "main",
             "index": 0
           }

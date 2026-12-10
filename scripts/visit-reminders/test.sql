@@ -42,11 +42,12 @@ prepare test5 as with accepted as (
 ) select (select count(*) from saved) as recorded,(select count(*) from mirrored) as mirrored;;
 
 prepare test7 as with pick as (
- select d.id,l.id_crm::text crm,l.numero,c.cv_crm_token token,c.cv_crm_email email,rtrim(c.cv_crm_url,'/') url
+ select d.id,case when d.company=41 then link.cv_lead_id::text else l.id_crm::text end crm,l.numero,c.cv_crm_token token,c.cv_crm_email email,rtrim(c.cv_crm_url,'/') url
  from private.visit_delivery d join public.lead l on l.id=d.lead and l.id_empresa=d.company
+ left join private.inocoop_prospect_cv_activation link on d.company=41 and link.id_empresa=d.company and link.status='completed' and link.phone_key=public.crm_phone_match_key(l.numero)
  join public.credentials c on c.id_empresa=d.company join public.empresa_dados e on e.id=d.company
  where d.cv_state='pending' and d.next_try<=now() and d.attempts<5 and e.default_crm='cv'
- and l.id_crm::text ~ '^[1-9][0-9]*$' and c.cv_crm_url ~ '^https://[a-zA-Z0-9-]+[.]cvcrm[.]com[.]br/?$'
+ and (case when d.company=41 then link.cv_lead_id::text else l.id_crm::text end) ~ '^[1-9][0-9]*$' and c.cv_crm_url ~ '^https://[a-zA-Z0-9-]+[.]cvcrm[.]com[.]br/?$'
  and nullif(c.cv_crm_token,'') is not null and nullif(c.cv_crm_email,'') is not null
  order by d.next_try limit 1 for update of d skip locked
 ) update private.visit_delivery d set attempts=attempts+1,next_try=now()+interval '10 minutes'
