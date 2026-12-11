@@ -116,7 +116,7 @@
           }
         },
         "specifyBody": "json",
-        "jsonBody": "={{ {messaging_product:'whatsapp',to:String($('Dados').first().json.numero),type:'template',template:{name:$json.template_name,language:{code:'pt_BR'},components:[{type:'body',parameters:['nome','hora_formatada'].map(k=>({type:'text',text:String($('Dados').first().json[k])}))}]}} }}"
+        "jsonBody": "={{ $json.payload }}"
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -421,7 +421,7 @@
         1045
       ],
       "parameters": {
-        "jsCode": "return $json.id && $json.template_name ? $input.all() : [];"
+        "jsCode": "const row=$input.first()?.json;\nif (!row?.id || !['lembrete_agendamento','lembrete_agendamento_hoje'].includes(row.template_name)) return [];\nconst dados=$('Dados').first().json;\nconst parameters=[dados.nome,dados.hora_formatada].map(value=>({type:'text',text:String(value)}));\nconst payload={messaging_product:'whatsapp',to:String(dados.numero),type:'template',\n template:{name:row.template_name,language:{code:'pt_BR'},components:[{type:'body',parameters}]}};\nreturn [{json:{payload}}];"
       }
     },
     {
