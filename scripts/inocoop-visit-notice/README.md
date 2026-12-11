@@ -1,0 +1,3 @@
+Apenas empresa 25. Aplicar a migration e executar test.sql em transação. Ao publicar, copiar o header apikey do nó Enviar Mensagem Grupo em SbrnKQgQ5S6yqZuf para Avisar grupo de visitas em memória. Nunca versionar a chave. O destino vem de empresa_dados.id_group.
+
+A cada minuto, reservar uma resposta direta e inequívoca ao lembrete aceito, após 25 segundos e por até 15 minutos. Respostas livres fora da lista, conversas ambíguas e visitas concorrentes ficam sem aviso. O aviso não altera a agenda. Se sent_at estiver vazio, conferir o grupo e o histórico da execução antes de liberar a reserva. Não repetir automaticamente um POST incerto.

@@ -1,0 +1,196 @@
+{
+  "name": "Inocoop | Visita confirmada pelo lead",
+  "nodes": [
+    {
+      "id": "dd201521-f942-4eb4-91b9-1c82746a5150",
+      "name": "Verificar confirmações",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dd201521-f942-4eb4-91b9-1c82746a5151",
+      "name": "Reservar aviso Inocoop",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with candidate as materialized (\n select * from private.inocoop_visit_candidates order by visit_day,visit_time limit 1\n), reserved as (\n insert into private.inocoop_visit_notice(delivery_id,appointment,visit_day,visit_time)\n select delivery_id,appointment,visit_day,visit_time from candidate on conflict do nothing returning delivery_id\n)\nselect c.delivery_id,c.destination,c.visitor,c.phone,c.project,\n to_char(c.visit_day,'DD/MM/YYYY') as day,to_char(c.visit_time,'HH24:MI') as hour\nfrom candidate c join reserved using(delivery_id)",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      }
+    },
+    {
+      "id": "dd201521-f942-4eb4-91b9-1c82746a5152",
+      "name": "Montar aviso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        100
+      ],
+      "parameters": {
+        "jsCode": "const row=$input.first()?.json;\nif(!row?.delivery_id || !/^[0-9-]+@g\\.us$/.test(row.destination)) return [];\nconst clean=v=>String(v??'').replace(/[\\r\\n\\t*]+/g,' ').trim().slice(0,120);\nconst phone=String(row.phone??'').replace(/\\D/g,'');\nconst text=['✅ *Visita confirmada pelo lead*','',\n '*Visitante:* '+(clean(row.visitor)||'Não informado'),\n phone && '*WhatsApp:* https://wa.me/'+phone,\n row.project && '*Empreendimento:* '+clean(row.project),\n '*Data:* '+row.day,'*Horário:* '+row.hour].filter((s,i)=>i===1||s).join('\\n');\nreturn [{json:{number:row.destination,text}}];"
+      }
+    },
+    {
+      "id": "dd201521-f942-4eb4-91b9-1c82746a5153",
+      "name": "Avisar grupo de visitas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolution.henaweb.com.br/message/sendText/Ana%20IA%20Grupos",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "__COPY_FROM_SCHEDULE_AT_DEPLOY__"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({number:$json.number,text:$json.text}) }}",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "dd201521-f942-4eb4-91b9-1c82746a5154",
+      "name": "Validar recibo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        100
+      ],
+      "parameters": {
+        "jsCode": "const msg=$('Montar aviso').first().json;\nif(!$json.key?.id || $json.key.remoteJid!==msg.number || $json.error || $json.status==='ERROR') throw Error('Verificar envio no grupo antes de tentar novamente');\nreturn [{json:{delivery:$('Reservar aviso Inocoop').first().json.delivery_id,receipt:$json.key.id}}];"
+      }
+    },
+    {
+      "id": "dd201521-f942-4eb4-91b9-1c82746a5155",
+      "name": "Registrar aviso",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1200,
+        100
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update private.inocoop_visit_notice set sent_at=now(),receipt=$2::text where delivery_id=$1::bigint and sent_at is null returning delivery_id",
+        "options": {
+          "queryReplacement": "={{ [$json.delivery,$json.receipt] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Verificar confirmações": {
+      "main": [
+        [
+          {
+            "node": "Reservar aviso Inocoop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar aviso Inocoop": {
+      "main": [
+        [
+          {
+            "node": "Montar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar aviso": {
+      "main": [
+        [
+          {
+            "node": "Avisar grupo de visitas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisar grupo de visitas": {
+      "main": [
+        [
+          {
+            "node": "Validar recibo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar recibo": {
+      "main": [
+        [
+          {
+            "node": "Registrar aviso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "5kqgdv2SXGanBxGU",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}
