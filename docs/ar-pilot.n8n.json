@@ -1,0 +1,154 @@
+{
+  "name": "Hub | AR 19 | Piloto privado de atribuições CV",
+  "nodes": [
+    {
+      "id": "6059d5c2-e389-4c81-a895-cbb028575b7c",
+      "name": "Verificar sincronização",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0283615b-5425-4059-91cd-c73f71dc9a5c",
+      "name": "Processar alertas",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        820,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select private.ar_process() as status",
+        "options": {}
+      }
+    },
+    {
+      "id": "bbbda38f-afec-4889-a1c2-bb98f87de1f5",
+      "webhookId": "325c46b8-0be1-4260-98ac-ed7d70dd7fe6",
+      "name": "Associação CV",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ar-pilot-REPLACE",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "74436e77-2134-4e7b-8240-14ffd2d2e5a2",
+      "name": "Registrar atribuição",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        280,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select private.ar_receive($1::bigint) as accepted, private.ar_process() as status",
+        "options": {
+          "queryReplacement": "={{ [ Number.isSafeInteger(Number($json.body.idlead)) ? Number($json.body.idlead) : 0 ] }}"
+        }
+      }
+    },
+    {
+      "id": "d7b245ba-ab2c-4aca-b9f0-6c1fa1b5ad9d",
+      "webhookId": "bb55635f-2e8a-4314-acf1-d46afe4564e5",
+      "name": "Aguardar consulta",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        550,
+        240
+      ],
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      }
+    }
+  ],
+  "connections": {
+    "Verificar sincronização": {
+      "main": [
+        [
+          {
+            "node": "Processar alertas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Associação CV": {
+      "main": [
+        [
+          {
+            "node": "Registrar atribuição",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar atribuição": {
+      "main": [
+        [
+          {
+            "node": "Aguardar consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar consulta": {
+      "main": [
+        [
+          {
+            "node": "Processar alertas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
