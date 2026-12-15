@@ -1508,6 +1508,9 @@ export type Database = {
           continue_ai_after_qualified_dispatch: boolean
           created_at: string
           cv_distribution_queue_blocked_send_id: string | null
+          continue_ai_after_followup_dispatch: boolean
+          cv_distribution_queue_followup_id: string | null
+          cv_distribution_queue_visit_id: string | null
           cv_distribution_queue_qualified_id: string | null
           cv_distribution_queue_without_whatsapp_id: string | null
           dispatch_delay_minutes: number
@@ -1532,6 +1535,9 @@ export type Database = {
           continue_ai_after_qualified_dispatch?: boolean
           created_at?: string
           cv_distribution_queue_blocked_send_id?: string | null
+          continue_ai_after_followup_dispatch?: boolean
+          cv_distribution_queue_followup_id?: string | null
+          cv_distribution_queue_visit_id?: string | null
           cv_distribution_queue_qualified_id?: string | null
           cv_distribution_queue_without_whatsapp_id?: string | null
           dispatch_delay_minutes?: number
@@ -1555,6 +1561,9 @@ export type Database = {
           continue_ai_after_qualified_dispatch?: boolean
           created_at?: string
           cv_distribution_queue_blocked_send_id?: string | null
+          continue_ai_after_followup_dispatch?: boolean
+          cv_distribution_queue_followup_id?: string | null
+          cv_distribution_queue_visit_id?: string | null
           cv_distribution_queue_qualified_id?: string | null
           cv_distribution_queue_without_whatsapp_id?: string | null
           dispatch_delay_minutes?: number

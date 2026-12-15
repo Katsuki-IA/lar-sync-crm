@@ -10,6 +10,8 @@ type QueueJob = {
   id: string;
   id_empresa: number;
   crm_lead_id: number;
+  trigger_type: string;
+  trigger_reference: string | null;
   attempts: number;
   max_attempts: number;
   payload: Record<string, unknown> | null;
@@ -86,7 +88,18 @@ Deno.serve(async (req) => {
     for (const job of jobs) {
       try {
         let dispatchPayload = job.payload;
-        if (job.payload?.enforceQualificationRule === true) {
+        if (job.trigger_type === "followup" && job.payload?.hubFollowupEvent &&
+            /^FUP[1-4]$/.test(job.trigger_reference ?? "")) {
+          const { data: prepared, error: prepareError } = await admin.rpc(
+            "hub_prepare_followup_dispatch", { p_job_id: job.id },
+          );
+          if (prepareError) throw new Error(prepareError.message);
+          if (prepared?.action !== "send") {
+            results.push({ id: job.id, status: prepared?.action ?? "skipped" });
+            continue;
+          }
+          dispatchPayload = prepared.payload;
+        } else if (job.payload?.enforceQualificationRule === true) {
           const { data: prepared, error: prepareError } = await admin.rpc(
             "crm_prepare_qualified_dispatch", { p_job_id: job.id },
           );

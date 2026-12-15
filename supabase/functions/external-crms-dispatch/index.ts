@@ -22,6 +22,8 @@ const corsHeaders = {
 type Json = null | string | number | boolean | { [key: string]: Json } | Json[];
 
 type DispatchPayload = {
+  hubFollowupEvent?: number;
+  continueFollowupAI?: boolean;
   enforceQualificationRule?: boolean;
   dispatchJobId?: string;
   leadId: number;
@@ -97,6 +99,7 @@ type ResolvedRdOAuthCredentials = {
 };
 
 type DispatchSettings = {
+  cv_distribution_queue_visit_id?: string | null;
   stage_with_contact_id: number | null;
   external_stage_blocked_send_id: string | null;
   external_stage_qualified_id: string | null;
@@ -1122,7 +1125,7 @@ Deno.serve(async (req) => {
     const dispatchSettingsResult = await admin
       .from("crm_lead_dispatch_settings")
       .select(
-        "stage_with_contact_id,external_stage_blocked_send_id,external_stage_qualified_id,external_stage_unqualified_id,external_stage_visit_scheduled_id,external_stage_lost_id,external_stage_without_whatsapp_id",
+        "stage_with_contact_id,cv_distribution_queue_visit_id,external_stage_blocked_send_id,external_stage_qualified_id,external_stage_unqualified_id,external_stage_visit_scheduled_id,external_stage_lost_id,external_stage_without_whatsapp_id",
       )
       .eq("id_empresa", lead.id_empresa)
       .maybeSingle();
@@ -1156,6 +1159,10 @@ Deno.serve(async (req) => {
       }
     }
 
+    if (authContext.internal && isCvCrm && body.enforceScheduledRule === true &&
+        currentStageName === "Visita Agendada" && dispatchSettings.cv_distribution_queue_visit_id) {
+      body.cvDistributionQueueId ??= dispatchSettings.cv_distribution_queue_visit_id;
+    }
     const requestedEmpreendimentoId = Number(body.idEmpreendimento);
     const preferredEmpreendimentoId =
       authContext.internal &&
@@ -2234,7 +2241,8 @@ Deno.serve(async (req) => {
         qualifiedAttendanceContinued = preserved.data?.continued === true;
       }
     }
-    if (!preserveQualifiedStatus && !externalLeadStatusErrorMessage) {
+    const keepFollowup = authContext.internal && !!body.hubFollowupEvent && body.continueFollowupAI === true;
+    if (!keepFollowup && !preserveQualifiedStatus && !externalLeadStatusErrorMessage) {
       const externalLeadStatusUpdate = await admin
         .from("lead")
         .update({
@@ -2254,7 +2262,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    const sentStage = await moveLeadToSentStage(admin, lead.id, lead.id_empresa);
+    const sentStage = keepFollowup ? null : await moveLeadToSentStage(admin, lead.id, lead.id_empresa);
 
     if (sentStage && "oldStageId" in sentStage && sentStage.oldStageId != null && sentStage.oldStageId !== sentStage.id) {
       await admin.from("crm_lead_activities").insert({
@@ -2280,8 +2288,10 @@ Deno.serve(async (req) => {
       metadata: {
         source: authContext.internal ? "n8n" : "crm",
         event: "external_crm_sent",
+        followup_event_id: authContext.internal ? body.hubFollowupEvent ?? null : null,
+        followup_continued: keepFollowup,
         qualification_dispatch_id: qualifiedJobId,
-        attendance_status_preserved: preserveQualifiedStatus,
+        attendance_status_preserved: preserveQualifiedStatus || keepFollowup,
         qualified_attendance_continued: qualifiedAttendanceContinued,
         provider,
         external_id: externalId,
@@ -2301,7 +2311,7 @@ Deno.serve(async (req) => {
         conversation_summary_synced: conversationSummarySynced,
         conversation_summary_error: summaryErrorMessage,
         conversation_summary_used_fallback: summaryPayload?.used_fallback ?? false,
-        external_lead_status_updated: !externalLeadStatusErrorMessage,
+        external_lead_status_updated: !keepFollowup && !externalLeadStatusErrorMessage,
         external_lead_status_error: externalLeadStatusErrorMessage,
       },
     });
@@ -2340,10 +2350,10 @@ Deno.serve(async (req) => {
       ok: true,
       provider,
       moved_to_stage: sentStage?.id ?? null,
-      attendance_status_preserved: preserveQualifiedStatus,
+      attendance_status_preserved: preserveQualifiedStatus || keepFollowup,
       qualified_attendance_continued: qualifiedAttendanceContinued,
       conversation_summary_synced: conversationSummarySynced,
-      external_lead_status_updated: !externalLeadStatusErrorMessage,
+      external_lead_status_updated: !keepFollowup && !externalLeadStatusErrorMessage,
       summary_error: summaryErrorMessage,
     });
   } catch (error) {

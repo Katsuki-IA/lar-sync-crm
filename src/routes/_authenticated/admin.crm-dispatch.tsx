@@ -94,6 +94,9 @@ function AdminCrmDispatchPage() {
   const [sendWhenQualified, setSendWhenQualified] = useState(false);
   const [continueQualifiedAttendance, setContinueQualifiedAttendance] = useState(false);
   const [qualificationWaitHours, setQualificationWaitHours] = useState("24");
+  const [followupQueueId, setFollowupQueueId] = useState("");
+  const [visitQueueId, setVisitQueueId] = useState("");
+  const [continueFollowupAI, setContinueFollowupAI] = useState(true);
   const [qualifiedQueueId, setQualifiedQueueId] = useState("");
   const [blockedSendExternalStageId, setBlockedSendExternalStageId] = useState("");
   const [qualifiedExternalStageId, setQualifiedExternalStageId] = useState("");
@@ -141,6 +144,9 @@ function AdminCrmDispatchPage() {
       configData.settings.continue_ai_after_qualified_dispatch ?? false,
     );
     setQualificationWaitHours(String(configData.settings.qualification_wait_hours ?? 24));
+    setFollowupQueueId(configData.settings.cv_distribution_queue_followup_id ?? "");
+    setVisitQueueId(configData.settings.cv_distribution_queue_visit_id ?? "");
+    setContinueFollowupAI(configData.settings.continue_ai_after_followup_dispatch ?? true);
     setQualifiedQueueId(configData.settings.cv_distribution_queue_qualified_id ?? "");
     setBlockedSendExternalStageId(configData.settings.external_stage_blocked_send_id ?? "");
     setQualifiedExternalStageId(configData.settings.external_stage_qualified_id ?? "");
@@ -221,6 +227,9 @@ function AdminCrmDispatchPage() {
           send_when_qualified: sendWhenQualified,
           continue_ai_after_qualified_dispatch: continueQualifiedAttendance,
           qualification_wait_hours: Number(qualificationWaitHours),
+          cv_distribution_queue_followup_id: followupQueueId.trim() || null,
+          cv_distribution_queue_visit_id: visitQueueId.trim() || null,
+          continue_ai_after_followup_dispatch: continueFollowupAI,
           cv_distribution_queue_qualified_id: qualifiedQueueId.trim() || null,
           external_stage_blocked_send_id: blockedSendExternalStageId.trim() || null,
           external_stage_qualified_id: qualifiedExternalStageId.trim() || null,
@@ -421,6 +430,21 @@ function AdminCrmDispatchPage() {
       </details>
 
       <details className="rounded-lg border p-4">
+        <summary className="cursor-pointer font-medium">Atendimento após envio por follow-up</summary>
+        <div className="mt-4 flex justify-between gap-4">
+          <div>
+            <Label htmlFor="continue-followup">Manter a IA e a cadência após o envio</Label>
+            <p className="text-sm text-muted-foreground">
+              Vale para envios por etapa de follow-up nas empresas com a automação ativa.
+              A ação de pós-cadência tem prioridade na última etapa quando aplicável.
+            </p>
+          </div>
+          <Switch id="continue-followup" checked={continueFollowupAI}
+            onCheckedChange={setContinueFollowupAI} disabled={isLoading} />
+        </div>
+      </details>
+
+      <details className="rounded-lg border p-4">
         <summary className="cursor-pointer font-medium">Envio quando qualificado</summary>
         <div className="mt-4">
           <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-4">
@@ -611,8 +635,7 @@ function AdminCrmDispatchPage() {
                 <div className="space-y-1">
                   <p className="text-sm text-muted-foreground">
                     Opcional. Quando preenchido, o lead também é encaminhado à fila do CV após o
-                    evento correspondente. Campos vazios mantêm o envio atual, sem distribuição
-                    automática.
+                    evento correspondente. Campos vazios deixam a distribuição a cargo do CV.
                   </p>
                 </div>
 
@@ -637,6 +660,18 @@ function AdminCrmDispatchPage() {
                       placeholder="Ex.: 12345"
                       disabled={isLoading}
                     />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cv-queue-followup">ID da fila — Follow-up</Label>
+                    <Input id="cv-queue-followup" inputMode="numeric" maxLength={15}
+                      value={followupQueueId} disabled={isLoading} placeholder="Opcional"
+                      onChange={(event) => setFollowupQueueId(event.target.value)} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cv-queue-visit">ID da fila — Visita agendada</Label>
+                    <Input id="cv-queue-visit" inputMode="numeric" maxLength={15}
+                      value={visitQueueId} disabled={isLoading} placeholder="Opcional"
+                      onChange={(event) => setVisitQueueId(event.target.value)} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="cv-queue-qualified">ID da fila — Qualificado</Label>
