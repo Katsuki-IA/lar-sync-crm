@@ -173,7 +173,10 @@ Deno.serve(async (req) => {
     if (!leadData) throw new Error("Conversa não encontrada");
     const lead = leadData as LeadRow;
 
-    if (crmUser.role !== "super_admin" && crmUser.id_empresa !== lead.id_empresa) {
+    if (crmUser.role !== "super_admin" && crmUser.id_empresa !== lead.id_empresa &&
+        !(crmUser.role === "manager" && (await admin.from("crm_user_company_access")
+        .select("id_empresa").eq("crm_user_id", crmUser.id).eq("id_empresa", lead.id_empresa)
+        .maybeSingle()).data != null)) {
       throw new Error("Sem permissão para enviar mensagens nesta empresa");
     }
     const deliveryArgs={p_company:lead.id_empresa,p_lead:lead.id,p_actor:crmUser.id,p_request:clientMessageId,p_body:input};

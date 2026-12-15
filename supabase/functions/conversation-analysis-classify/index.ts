@@ -129,7 +129,9 @@ async function authenticateRequest(
   }
 
   const isManager = ["manager", "gestor"].includes(String(crmUser.role));
-  if (crmUser.role !== "super_admin" && !(isManager && crmUser.id_empresa === idEmpresa)) {
+  if (crmUser.role !== "super_admin" && !(isManager && (crmUser.id_empresa === idEmpresa || (await supabaseAdmin.from("crm_user_company_access")
+        .select("id_empresa").eq("crm_user_id", crmUser.id).eq("id_empresa", idEmpresa)
+        .maybeSingle()).data != null))) {
     throw new Error("Sem permissão para classificar conversas desta empresa");
   }
 }

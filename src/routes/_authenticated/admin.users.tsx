@@ -75,15 +75,17 @@ function emptyCreateForm() {
 function CompanyMultiSelect({
   empresas,
   selected,
+  additional = false,
   onChange,
 }: {
   empresas: EmpresaRow[];
   selected: number[];
+  additional?: boolean;
   onChange: (empresaIds: number[]) => void;
 }) {
   return (
     <div className="space-y-2">
-      <Label>Empresas com acesso</Label>
+      <Label>{additional ? "Empresas adicionais" : "Empresas com acesso"}</Label>
       <div className="max-h-48 space-y-2 overflow-y-auto rounded-md border p-3">
         {empresas.map((empresa) => {
           const checked = selected.includes(empresa.id);
@@ -106,7 +108,9 @@ function CompanyMultiSelect({
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-        O analista poderá consultar dados e relatórios somente destas empresas.
+        {additional
+          ? "O gestor também poderá gerenciar as empresas selecionadas."
+          : "O analista poderá consultar dados e relatórios somente destas empresas."}
       </p>
     </div>
   );
@@ -206,7 +210,9 @@ function AdminUsersPage() {
             createForm.role === "super_admin" || createForm.role === "analyst"
               ? undefined
               : Number(createForm.id_empresa),
-          empresa_ids: createForm.role === "analyst" ? createForm.empresa_ids : undefined,
+          empresa_ids: ["analyst", "manager"].includes(createForm.role)
+            ? createForm.empresa_ids.filter((id) => id !== Number(createForm.id_empresa))
+            : undefined,
         },
       }),
     onSuccess: async (result) => {
@@ -231,7 +237,9 @@ function AdminUsersPage() {
             editForm.role === "super_admin" || editForm.role === "analyst"
               ? null
               : Number(editForm.id_empresa),
-          empresa_ids: editForm.role === "analyst" ? editForm.empresa_ids : undefined,
+          empresa_ids: ["analyst", "manager"].includes(editForm.role)
+            ? editForm.empresa_ids.filter((id) => id !== Number(editForm.id_empresa))
+            : undefined,
           password: editForm.password || undefined,
         },
       });
@@ -324,7 +332,7 @@ function AdminUsersPage() {
                 Novo usuário
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90dvh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>Novo usuário</DialogTitle>
               </DialogHeader>
@@ -408,7 +416,9 @@ function AdminUsersPage() {
                     />
                   ) : createForm.role !== "super_admin" ? (
                     <div className="space-y-1.5">
-                      <Label>Empresa</Label>
+                      <Label>
+                        {createForm.role === "manager" ? "Empresa principal" : "Empresa"}
+                      </Label>
                       <Select
                         value={createForm.id_empresa}
                         onValueChange={(value) =>
@@ -426,6 +436,16 @@ function AdminUsersPage() {
                           ))}
                         </SelectContent>
                       </Select>
+                      {createForm.role === "manager" && createForm.id_empresa && (
+                        <CompanyMultiSelect
+                          additional
+                          empresas={empresas.filter((e) => e.id !== Number(createForm.id_empresa))}
+                          selected={createForm.empresa_ids}
+                          onChange={(empresa_ids) =>
+                            setCreateForm((prev) => ({ ...prev, empresa_ids }))
+                          }
+                        />
+                      )}
                     </div>
                   ) : null}
                   <div className="space-y-1.5">
@@ -535,6 +555,12 @@ function AdminUsersPage() {
                           </span>
                           <span className="text-xs text-muted-foreground">
                             ID {user.id_empresa}
+                            {user.role === "manager" &&
+                              user.empresa_ids?.map((id) => (
+                                <Badge key={id} variant="outline">
+                                  {empresaNameMap.get(id) ?? `Empresa ${id}`}
+                                </Badge>
+                              ))}
                           </span>
                         </div>
                       ) : (
@@ -638,7 +664,7 @@ function AdminUsersPage() {
           }
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Editar usuário</DialogTitle>
           </DialogHeader>
@@ -694,7 +720,7 @@ function AdminUsersPage() {
               />
             ) : editForm.role !== "super_admin" ? (
               <div className="space-y-1.5">
-                <Label>Empresa</Label>
+                <Label>{editForm.role === "manager" ? "Empresa principal" : "Empresa"}</Label>
                 <Select
                   value={editForm.id_empresa}
                   onValueChange={(value) => setEditForm((prev) => ({ ...prev, id_empresa: value }))}
@@ -710,6 +736,14 @@ function AdminUsersPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {editForm.role === "manager" && editForm.id_empresa && (
+                  <CompanyMultiSelect
+                    additional
+                    empresas={empresas.filter((e) => e.id !== Number(editForm.id_empresa))}
+                    selected={editForm.empresa_ids}
+                    onChange={(empresa_ids) => setEditForm((prev) => ({ ...prev, empresa_ids }))}
+                  />
+                )}
               </div>
             ) : null}
             <div className="space-y-1.5">
@@ -785,7 +819,7 @@ function AdminUsersPage() {
           }
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Renomear atendente IA</DialogTitle>
           </DialogHeader>

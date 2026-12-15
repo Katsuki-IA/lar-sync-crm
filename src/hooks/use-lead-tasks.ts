@@ -1,3 +1,4 @@
+import { useActiveEmpresa } from "@/hooks/use-active-empresa";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCrmUser } from "@/hooks/use-crm-user";
@@ -48,10 +49,11 @@ export function useLeadTasks(leadId: number | null | undefined) {
 }
 
 export function useMyOverdueTasks() {
+  const { activeEmpresaId } = useActiveEmpresa();
   const { data: me } = useCrmUser();
   return useQuery({
-    enabled: !!me?.id,
-    queryKey: ["my-overdue-tasks", me?.id],
+    enabled: !!me?.id && !!activeEmpresaId,
+    queryKey: ["my-overdue-tasks", me?.id, activeEmpresaId],
     refetchInterval: 60_000,
     staleTime: 30_000,
     queryFn: async () => {
@@ -60,6 +62,7 @@ export function useMyOverdueTasks() {
         .from("crm_lead_tasks")
         .select("id,titulo,prazo,status,lead_id,prioridade,updated_at")
         .eq("assigned_to", me!.id)
+        .eq("id_empresa", activeEmpresaId!)
         .in("status", ["pendente", "em_andamento", "vencida"])
         .lt("prazo", nowIso)
         .order("prazo", { ascending: true })
@@ -71,6 +74,7 @@ export function useMyOverdueTasks() {
 }
 
 export function useCreateLeadTask(leadId: number) {
+  const { activeEmpresaId } = useActiveEmpresa();
   const qc = useQueryClient();
   const { data: me } = useCrmUser();
   return useMutation({
@@ -81,11 +85,11 @@ export function useCreateLeadTask(leadId: number) {
       prazo: string;
       assigned_to: string;
     }) => {
-      if (!me?.id || !me.id_empresa) throw new Error("Sessão inválida");
+      if (!me?.id || !activeEmpresaId) throw new Error("Sessão inválida");
       const { data, error } = await supabase
         .from("crm_lead_tasks")
         .insert({
-          id_empresa: me.id_empresa,
+          id_empresa: activeEmpresaId,
           lead_id: leadId,
           titulo: input.titulo,
           descricao: input.descricao || null,

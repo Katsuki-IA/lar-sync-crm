@@ -93,7 +93,9 @@ async function authenticateRequest(
     throw new Error("Usuário do CRM não encontrado");
   }
 
-  if (crmUser.role !== "super_admin" && !(crmUser.role === "manager" && crmUser.id_empresa === idEmpresa)) {
+  if (crmUser.role !== "super_admin" && !(crmUser.role === "manager" && (crmUser.id_empresa === idEmpresa || (await supabaseAdmin.from("crm_user_company_access")
+        .select("id_empresa").eq("crm_user_id", crmUser.id).eq("id_empresa", idEmpresa)
+        .maybeSingle()).data != null))) {
     throw new Error("Sem permissão para gerar resumo desta empresa");
   }
 }

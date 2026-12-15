@@ -51,6 +51,7 @@ async function getMe(supabase: any, userId: string) {
     .from("crm_users")
     .select("id,id_empresa,role")
     .eq("auth_user_id", userId)
+    .eq("active", true)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Usuário não cadastrado no CRM");
@@ -60,6 +61,7 @@ async function getMe(supabase: any, userId: string) {
 async function managerCanManageTarget(
   supabaseAdmin: any,
   managerEmpresa: number | null,
+  managerId: string,
   targetUserId: string,
 ) {
   if (!managerEmpresa) return false;
@@ -69,13 +71,33 @@ async function managerCanManageTarget(
     .eq("id", targetUserId)
     .maybeSingle();
   if (error || !target) return false;
-  if (target.id_empresa === managerEmpresa) return true;
-  if (target.role !== "analyst") return false;
+  if (target.role === "super_admin") return false;
+  if (target.role !== "analyst" && target.id_empresa !== managerEmpresa) return false;
   const { data: access, error: accessError } = await supabaseAdmin
     .from("crm_user_company_access")
     .select("id_empresa")
     .eq("crm_user_id", targetUserId);
-  if (accessError || !access?.length) return false;
+  if (accessError || !access) return false;
+  if (target.role === "manager" && access.length) return false;
+  const { data: manager } = await supabaseAdmin
+    .from("crm_users")
+    .select("id_empresa")
+    .eq("id", managerId)
+    .eq("active", true)
+    .eq("role", "manager")
+    .maybeSingle();
+  if (!manager) return false;
+  if (manager.id_empresa !== managerEmpresa) {
+    const { data: grant } = await supabaseAdmin
+      .from("crm_user_company_access")
+      .select("id_empresa")
+      .eq("crm_user_id", managerId)
+      .eq("id_empresa", managerEmpresa)
+      .maybeSingle();
+    if (!grant) return false;
+  }
+  if (target.role !== "analyst") return access.length === 0;
+  if (!access.length) return false;
   return access.every((entry: { id_empresa: number }) => entry.id_empresa === managerEmpresa);
 }
 
@@ -103,15 +125,21 @@ export const createCrmUser = createServerFn({ method: "POST" })
       throw new Error("Apenas gestores podem criar usuários");
     }
     let targetEmpresa = data.id_empresa ?? me.id_empresa;
-    let analystEmpresaIds = Array.from(new Set(data.empresa_ids ?? []));
+    let companyIds = Array.from(new Set(data.empresa_ids ?? []));
     if (me.role === "manager") {
-      targetEmpresa = me.id_empresa;
-      analystEmpresaIds = me.id_empresa ? [me.id_empresa] : [];
+      const requested = data.id_empresa ?? me.id_empresa;
+      if (
+        !requested ||
+        (await context.supabase.rpc("crm_can_manage_empresa", { p_id_empresa: requested })).data !==
+          true
+      )
+        throw new Error("Sem permissão para esta empresa");
+      targetEmpresa = requested;
+      companyIds = data.role === "analyst" ? [requested] : [];
       if (data.role === "super_admin") throw new Error("Gestor não pode criar super admin");
     }
     if (data.role === "analyst") {
-      if (!analystEmpresaIds.length)
-        throw new Error("Selecione ao menos uma empresa para o analista");
+      if (!companyIds.length) throw new Error("Selecione ao menos uma empresa para o analista");
       targetEmpresa = null;
     } else if (!targetEmpresa && data.role !== "super_admin") {
       throw new Error("Empresa obrigatória");
@@ -127,12 +155,13 @@ export const createCrmUser = createServerFn({ method: "POST" })
     const password = data.password ?? generateTemporaryPassword();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    if (data.role === "analyst" && me.role === "super_admin") {
+    companyIds = companyIds.filter((id) => id !== targetEmpresa);
+    if (companyIds.length && me.role === "super_admin") {
       const { data: companies, error: companyError } = await supabaseAdmin
         .from("empresa_dados")
         .select("id")
-        .in("id", analystEmpresaIds);
-      if (companyError || (companies ?? []).length !== analystEmpresaIds.length) {
+        .in("id", companyIds);
+      if (companyError || (companies ?? []).length !== companyIds.length) {
         throw new Error("Uma ou mais empresas selecionadas são inválidas");
       }
     }
@@ -162,9 +191,9 @@ export const createCrmUser = createServerFn({ method: "POST" })
       throw new Error(insErr?.message ?? "Falha ao criar usuário no CRM");
     }
 
-    if (data.role === "analyst") {
+    if (["manager", "analyst"].includes(data.role) && companyIds.length) {
       const { error: accessError } = await supabaseAdmin.from("crm_user_company_access").insert(
-        analystEmpresaIds.map((idEmpresa) => ({
+        companyIds.map((idEmpresa) => ({
           crm_user_id: crmUser.id,
           id_empresa: idEmpresa,
           created_by: me.id,
@@ -182,7 +211,11 @@ export const createCrmUser = createServerFn({ method: "POST" })
 // -------- Resetar senha temporária --------
 export const resetCrmUserPassword = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ user_id: z.string().uuid() }).parse(d))
+  .inputValidator((d) =>
+    z
+      .object({ companyId: z.number().int().positive().optional(), user_id: z.string().uuid() })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
     const me = await getMe(context.supabase, context.userId);
     if (me.role !== "manager" && me.role !== "super_admin") throw new Error("Sem permissão");
@@ -195,7 +228,12 @@ export const resetCrmUserPassword = createServerFn({ method: "POST" })
     if (tErr || !target) throw new Error("Usuário não encontrado");
     if (
       me.role === "manager" &&
-      !(await managerCanManageTarget(supabaseAdmin, me.id_empresa, data.user_id))
+      !(await managerCanManageTarget(
+        supabaseAdmin,
+        data.companyId ?? me.id_empresa,
+        me.id,
+        data.user_id,
+      ))
     )
       throw new Error("Sem permissão");
     if (!target.auth_user_id) throw new Error("Usuário sem auth vinculado");
@@ -210,7 +248,15 @@ export const resetCrmUserPassword = createServerFn({ method: "POST" })
 // -------- Ativar/desativar usuário --------
 export const setCrmUserActive = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ user_id: z.string().uuid(), active: z.boolean() }).parse(d))
+  .inputValidator((d) =>
+    z
+      .object({
+        companyId: z.number().int().positive().optional(),
+        user_id: z.string().uuid(),
+        active: z.boolean(),
+      })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
     const me = await getMe(context.supabase, context.userId);
     if (me.role !== "manager" && me.role !== "super_admin") throw new Error("Sem permissão");
@@ -223,7 +269,12 @@ export const setCrmUserActive = createServerFn({ method: "POST" })
     if (!target) throw new Error("Usuário não encontrado");
     if (
       me.role === "manager" &&
-      !(await managerCanManageTarget(supabaseAdmin, me.id_empresa, data.user_id))
+      !(await managerCanManageTarget(
+        supabaseAdmin,
+        data.companyId ?? me.id_empresa,
+        me.id,
+        data.user_id,
+      ))
     )
       throw new Error("Sem permissão");
     if (isAiTechnicalUser(target)) {
@@ -275,8 +326,8 @@ export const updateCrmUser = createServerFn({ method: "POST" })
       throw new Error("Use a edição específica para renomear o atendente IA");
     }
 
-    const analystEmpresaIds = Array.from(new Set(data.empresa_ids ?? []));
-    if (data.role === "analyst" && !analystEmpresaIds.length) {
+    const companyIds = Array.from(new Set(data.empresa_ids ?? []));
+    if (data.role === "analyst" && !companyIds.length) {
       throw new Error("Selecione ao menos uma empresa para o analista");
     }
     if (data.role !== "super_admin" && data.role !== "analyst" && !data.id_empresa) {
@@ -294,8 +345,8 @@ export const updateCrmUser = createServerFn({ method: "POST" })
       const { data: companies, error: companyError } = await supabaseAdmin
         .from("empresa_dados")
         .select("id")
-        .in("id", analystEmpresaIds);
-      if (companyError || (companies ?? []).length !== analystEmpresaIds.length) {
+        .in("id", companyIds);
+      if (companyError || (companies ?? []).length !== companyIds.length) {
         throw new Error("Uma ou mais empresas selecionadas são inválidas");
       }
     }
@@ -312,35 +363,16 @@ export const updateCrmUser = createServerFn({ method: "POST" })
       if (authUpdateError) throw new Error(authUpdateError.message);
     }
 
-    const { error: updateError } = await supabaseAdmin
-      .from("crm_users")
-      .update({
-        nome: data.nome.trim(),
-        email: normalizedEmail,
-        role: data.role,
-        id_empresa:
-          data.role === "super_admin" || data.role === "analyst" ? null : (data.id_empresa ?? null),
-      })
-      .eq("id", data.user_id);
-
+    const { error: updateError } = await supabaseAdmin.rpc("hub_update_user_scope", {
+      p_actor: context.userId,
+      p_target: data.user_id,
+      p_name: data.nome.trim(),
+      p_email: normalizedEmail,
+      p_role: data.role,
+      p_primary: data.role === "manager" || data.role === "agent" ? data.id_empresa! : null,
+      p_companies: companyIds,
+    });
     if (updateError) throw new Error(updateError.message);
-
-    const { error: deleteAccessError } = await supabaseAdmin
-      .from("crm_user_company_access")
-      .delete()
-      .eq("crm_user_id", data.user_id);
-    if (deleteAccessError) throw new Error(deleteAccessError.message);
-
-    if (data.role === "analyst") {
-      const { error: accessError } = await supabaseAdmin.from("crm_user_company_access").insert(
-        analystEmpresaIds.map((idEmpresa) => ({
-          crm_user_id: data.user_id,
-          id_empresa: idEmpresa,
-          created_by: me.id,
-        })),
-      );
-      if (accessError) throw new Error(accessError.message);
-    }
     return { ok: true };
   });
 

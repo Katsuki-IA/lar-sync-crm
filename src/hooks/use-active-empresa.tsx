@@ -39,7 +39,7 @@ function getStoredEmpresaId(userId?: string) {
 export function ActiveEmpresaProvider({ children }: { children: ReactNode }) {
   const { data: me } = useCrmUser();
   const { data: allowed, isLoading: loadingAllowed } = useAllowedEmpresas();
-  // Super admins and analysts may switch between every company granted to them.
+  const managerSwitcher = me?.role === "manager" && (allowed?.length ?? 0) > 1;
   const isSuperAdmin = me?.role === "super_admin" || me?.role === "analyst";
   const [activeEmpresaId, setActiveEmpresaIdState] = useState<number | null>(null);
 
@@ -59,9 +59,9 @@ export function ActiveEmpresaProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
-    if (!me || !allowed) return;
+    if (!me || !allowed || (managerSwitcher && !empresas.length)) return;
 
-    if (!isSuperAdmin) {
+    if (!isSuperAdmin && !managerSwitcher) {
       setActiveEmpresaIdState(permittedCompany(me.id_empresa ?? null, allowed));
       return;
     }
@@ -70,9 +70,9 @@ export function ActiveEmpresaProvider({ children }: { children: ReactNode }) {
     setActiveEmpresaIdState((current) => {
       if (current && empresas.some((empresa) => empresa.id === current)) return current;
       if (storedId && empresas.some((empresa) => empresa.id === storedId)) return storedId;
-      return null;
+      return managerSwitcher ? permittedCompany(me.id_empresa, allowed) : null;
     });
-  }, [allowed, empresas, isSuperAdmin, me]);
+  }, [allowed, empresas, isSuperAdmin, managerSwitcher, me]);
 
   const setActiveEmpresaId = useCallback(
     (id: number) => {
@@ -85,9 +85,13 @@ export function ActiveEmpresaProvider({ children }: { children: ReactNode }) {
     [empresas, me?.id],
   );
 
-  const effectiveId = me?.active === true
-    ? permittedCompany(isSuperAdmin ? activeEmpresaId : me.id_empresa, allowed ?? [])
-    : null;
+  const effectiveId =
+    me?.active === true
+      ? permittedCompany(
+          isSuperAdmin || managerSwitcher ? activeEmpresaId : me.id_empresa,
+          allowed ?? [],
+        )
+      : null;
   const value = useMemo<ActiveEmpresaContextValue>(
     () => ({
       activeEmpresaId: effectiveId,
@@ -100,10 +104,25 @@ export function ActiveEmpresaProvider({ children }: { children: ReactNode }) {
       isSuperAdmin: Boolean(isSuperAdmin),
       setActiveEmpresaId,
     }),
-    [effectiveId, allowed, empresas, isSuperAdmin, loadingAllowed, loadingEmpresas, setActiveEmpresaId],
+    [
+      effectiveId,
+      allowed,
+      empresas,
+      isSuperAdmin,
+      loadingAllowed,
+      loadingEmpresas,
+      setActiveEmpresaId,
+    ],
   );
 
-  return <ActiveEmpresaContext.Provider value={value}>{children}</ActiveEmpresaContext.Provider>;
+  return (
+    <ActiveEmpresaContext.Provider
+      key={me?.role === "manager" ? effectiveId : undefined}
+      value={value}
+    >
+      {children}
+    </ActiveEmpresaContext.Provider>
+  );
 }
 
 export function useActiveEmpresa() {
@@ -111,4 +130,3 @@ export function useActiveEmpresa() {
   if (!context) throw new Error("useActiveEmpresa deve ser usado dentro de ActiveEmpresaProvider");
   return context;
 }
-

@@ -7,6 +7,7 @@ import { Copy, KeyRound, Link2, Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { createCrmUser, resetCrmUserPassword, setCrmUserActive } from "@/lib/admin.functions";
 import { useCrmUser } from "@/hooks/use-crm-user";
+import { useActiveEmpresa } from "@/hooks/use-active-empresa";
 import { useAllowedEmpresas } from "@/hooks/use-allowed-empresas";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +43,10 @@ type EmpresaHubCode = { id: number; nome: string | null; codigo_hub: string | nu
 function UsersPage() {
   const qc = useQueryClient();
   const { data: me } = useCrmUser();
-  const { data: allowed } = useAllowedEmpresas();
+  const { activeEmpresaId } = useActiveEmpresa();
+  const { data: allAllowed } = useAllowedEmpresas();
+  const companyId = me?.role === "manager" ? (activeEmpresaId ?? undefined) : undefined;
+  const allowed = me?.role === "manager" ? (companyId ? [companyId] : []) : allAllowed;
   const createFn = useServerFn(createCrmUser);
   const resetFn = useServerFn(resetCrmUserPassword);
   const toggleFn = useServerFn(setCrmUserActive);
@@ -63,13 +67,25 @@ function UsersPage() {
   });
 
   const { data: users = [], isLoading } = useQuery({
-    queryKey: ["crm_users_list"],
+    queryKey: ["crm_users_list", me?.id, companyId],
+    enabled: isSuperAdmin || !!companyId,
     queryFn: async () => {
-      const { data, error } = await supabase
+      let query = supabase
         .from("crm_users")
         .select("id,nome,email,role,active")
-        .neq("role", "ai_agent")
-        .order("created_at", { ascending: false });
+        .neq("role", "ai_agent");
+      if (companyId) {
+        const grants = await supabase
+          .from("crm_user_company_access")
+          .select("crm_user_id")
+          .eq("id_empresa", companyId);
+        if (grants.error) throw grants.error;
+        const ids = grants.data.map((g) => g.crm_user_id);
+        query = ids.length
+          ? query.or(`id_empresa.eq.${companyId},id.in.(${ids.join(",")})`)
+          : query.eq("id_empresa", companyId);
+      }
+      const { data, error } = await query.order("created_at", { ascending: false });
       if (error) throw error;
       return data as Row[];
     },
@@ -113,7 +129,7 @@ function UsersPage() {
           email: form.email,
           role: form.role,
           password: form.password || undefined,
-          id_empresa: form.id_empresa ? Number(form.id_empresa) : undefined,
+          id_empresa: companyId ?? (form.id_empresa ? Number(form.id_empresa) : undefined),
           empresa_ids: form.role === "analyst" && isSuperAdmin ? form.empresa_ids : undefined,
         },
       }),
@@ -134,7 +150,7 @@ function UsersPage() {
   });
 
   const reset = useMutation({
-    mutationFn: (id: string) => resetFn({ data: { user_id: id } }),
+    mutationFn: (id: string) => resetFn({ data: { companyId, user_id: id } }),
     onSuccess: (r) => {
       setTempPwd(r.password);
       toast.success("Senha redefinida");
@@ -144,7 +160,7 @@ function UsersPage() {
 
   const toggle = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
-      toggleFn({ data: { user_id: id, active } }),
+      toggleFn({ data: { companyId, user_id: id, active } }),
     onSuccess: () => {
       toast.success("Atualizado");
       qc.invalidateQueries({ queryKey: ["crm_users_list"] });

@@ -8144,6 +8144,10 @@ export type Database = {
         Returns: boolean
       }
       crm_can_access_lead: { Args: { p_lead_id: number }; Returns: boolean }
+      hub_update_user_scope: {
+        Args: { p_actor: string; p_target: string; p_name: string; p_email: string; p_role: string; p_primary: number | null; p_companies: number[] }
+        Returns: undefined
+      }
       crm_can_manage_empresa: {
         Args: { p_id_empresa: number }
         Returns: boolean

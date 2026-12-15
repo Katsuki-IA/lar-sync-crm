@@ -27,6 +27,7 @@ async function getMe(supabase: any, userId: string) {
     .from("crm_users")
     .select("id_empresa,role")
     .eq("auth_user_id", userId)
+    .eq("active", true)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Usuário não cadastrado no CRM.");
@@ -58,7 +59,11 @@ export const sendJourneyFunnelReport = createServerFn({ method: "POST" })
     if (me.role !== "super_admin" && me.role !== "manager") {
       throw new Error("Sem permissão para enviar o relatório.");
     }
-    if (me.role === "manager" && me.id_empresa !== data.companyId) {
+    if (
+      me.role === "manager" &&
+      (await context.supabase.rpc("crm_can_manage_empresa", { p_id_empresa: data.companyId }))
+        .data !== true
+    ) {
       throw new Error("Sem permissão para enviar o relatório de outra empresa.");
     }
 

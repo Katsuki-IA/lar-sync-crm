@@ -115,6 +115,18 @@ function AppShellContent({ children }: { children: ReactNode }) {
     setActiveEmpresaId,
   } = useActiveEmpresa();
 
+  const showCompanySwitcher = isSuperAdmin || (me?.role === "manager" && empresas.length > 1);
+
+  function selectCompany(value: string) {
+    const id = Number(value);
+    if (id === activeEmpresaId || !empresas.some((e) => e.id === id)) return;
+    setActiveEmpresaId(id);
+    if (me?.role === "manager") {
+      // Drop deep links, pending drafts and the in-memory query cache between companies.
+      window.location.assign("/dashboard");
+    }
+  }
+
   async function handleSignOut() {
     await disableDevicePush().catch(() => {});
     await qc.cancelQueries();
@@ -189,10 +201,10 @@ function AppShellContent({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {isSuperAdmin ? (
+            {showCompanySwitcher ? (
               <Select
                 value={activeEmpresaId ? String(activeEmpresaId) : ""}
-                onValueChange={(value) => setActiveEmpresaId(Number(value))}
+                onValueChange={selectCompany}
               >
                 <SelectTrigger className="hidden sm:flex h-9 w-[220px] text-xs">
                   <img src="/favicon.svg" alt="" className="mr-2 h-4 w-4 shrink-0 rounded-[3px]" />
@@ -257,11 +269,11 @@ function AppShellContent({ children }: { children: ReactNode }) {
             </DropdownMenu>
           </div>
         </header>
-        {isSuperAdmin && (
+        {showCompanySwitcher && (
           <div className="border-b bg-background px-3 py-2 sm:hidden">
             <Select
               value={activeEmpresaId ? String(activeEmpresaId) : ""}
-              onValueChange={(value) => setActiveEmpresaId(Number(value))}
+              onValueChange={selectCompany}
             >
               <SelectTrigger
                 aria-label="Empresa ativa"
@@ -279,7 +291,9 @@ function AppShellContent({ children }: { children: ReactNode }) {
             </Select>
           </div>
         )}
-        <main className="min-w-0 flex-1 overflow-x-auto p-3 md:p-6"><ModuleBoundary>{children}</ModuleBoundary></main>
+        <main className="min-w-0 flex-1 overflow-x-auto p-3 md:p-6">
+          <ModuleBoundary>{children}</ModuleBoundary>
+        </main>
       </div>
       <SalesOfferAlert />
       <PushNavigation />
@@ -296,7 +310,7 @@ function AppShellContent({ children }: { children: ReactNode }) {
               Você poderá trocar a empresa a qualquer momento pelo seletor no topo.
             </DialogDescription>
           </DialogHeader>
-          <Select value="" onValueChange={(value) => setActiveEmpresaId(Number(value))}>
+          <Select value="" onValueChange={selectCompany}>
             <SelectTrigger>
               <SelectValue placeholder="Selecionar empresa" />
             </SelectTrigger>

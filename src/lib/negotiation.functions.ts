@@ -12,9 +12,14 @@ async function authorize(supabase: any, userId: string, companyId: number) {
     .from("crm_users")
     .select("role,id_empresa")
     .eq("auth_user_id", userId)
+    .eq("active", true)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!me || !canManageNegotiation(me.role, me.id_empresa, companyId))
+  if (
+    !me ||
+    (!canManageNegotiation(me.role, me.id_empresa, companyId) &&
+      (await supabase.rpc("crm_can_manage_empresa", { p_id_empresa: companyId })).data !== true)
+  )
     throw new Error("Sem permissão para configurar esta empresa");
 }
 

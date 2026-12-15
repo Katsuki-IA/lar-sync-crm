@@ -27,6 +27,7 @@ import {
   saveMetaFieldMapping,
   syncMetaForms,
 } from "@/lib/meta-oauth.functions";
+import { useCrmUser } from "@/hooks/use-crm-user";
 import { useActiveEmpresa } from "@/hooks/use-active-empresa";
 import { NegotiationSelect } from "@/components/negotiation-select";
 import { negotiationLabel, type NegotiationMode } from "@/lib/negotiation";
@@ -176,6 +177,16 @@ function getSupabaseOrigin() {
 }
 
 function IntegracoesPage() {
+  const { data: me } = useCrmUser();
+  const { activeEmpresaId } = useActiveEmpresa();
+  if (!activeEmpresaId || !me) return null;
+  // Legacy OAuth endpoints resolve the primary company from the authenticated profile.
+  if (activeEmpresaId !== me.id_empresa)
+    return <p>As conexões de integração são configuradas pelo gestor principal desta empresa.</p>;
+  return <PrimaryIntegrations />;
+}
+
+function PrimaryIntegrations() {
   const qc = useQueryClient();
   const { activeEmpresaId } = useActiveEmpresa();
   const [drawerOpen, setDrawerOpen] = useState(false);

@@ -728,7 +728,9 @@ async function authenticateDispatchRequest(
 
   if (
     crmUser.role !== "super_admin" &&
-    !(crmUser.role === "manager" && crmUser.id_empresa === idEmpresa)
+    !(crmUser.role === "manager" && (crmUser.id_empresa === idEmpresa || (await supabaseAdmin.from("crm_user_company_access")
+        .select("id_empresa").eq("crm_user_id", crmUser.id).eq("id_empresa", idEmpresa)
+        .maybeSingle()).data != null))
   ) {
     throw new Error("Sem permissão para enviar lead desta empresa");
   }

@@ -14,6 +14,7 @@ async function getMe(supabase: any, userId: string) {
     .from("crm_users")
     .select("id_empresa,role")
     .eq("auth_user_id", userId)
+    .eq("active", true)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Usuário não cadastrado no CRM");
@@ -54,7 +55,11 @@ export const sendLeadToExternalCrm = createServerFn({ method: "POST" })
       .maybeSingle();
     if (leadError) throw new Error(leadError.message);
     if (!lead) throw new Error("Lead não encontrado.");
-    if (me.role === "manager" && me.id_empresa !== lead.id_empresa) {
+    if (
+      me.role === "manager" &&
+      (await context.supabase.rpc("crm_can_manage_empresa", { p_id_empresa: lead.id_empresa }))
+        .data !== true
+    ) {
       throw new Error("Sem permissão para enviar lead de outra empresa.");
     }
 
