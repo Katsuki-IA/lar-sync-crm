@@ -97,6 +97,7 @@ function AdminCrmDispatchPage() {
   const [followupQueueId, setFollowupQueueId] = useState("");
   const [visitQueueId, setVisitQueueId] = useState("");
   const [continueFollowupAI, setContinueFollowupAI] = useState(true);
+  const [continueCadence, setContinueCadence] = useState(false);
   const [qualifiedQueueId, setQualifiedQueueId] = useState("");
   const [blockedSendExternalStageId, setBlockedSendExternalStageId] = useState("");
   const [qualifiedExternalStageId, setQualifiedExternalStageId] = useState("");
@@ -147,6 +148,7 @@ function AdminCrmDispatchPage() {
     setFollowupQueueId(configData.settings.cv_distribution_queue_followup_id ?? "");
     setVisitQueueId(configData.settings.cv_distribution_queue_visit_id ?? "");
     setContinueFollowupAI(configData.settings.continue_ai_after_followup_dispatch ?? true);
+    setContinueCadence(configData.settings.continue_cadence_after_followup_dispatch ?? false);
     setQualifiedQueueId(configData.settings.cv_distribution_queue_qualified_id ?? "");
     setBlockedSendExternalStageId(configData.settings.external_stage_blocked_send_id ?? "");
     setQualifiedExternalStageId(configData.settings.external_stage_qualified_id ?? "");
@@ -230,6 +232,7 @@ function AdminCrmDispatchPage() {
           cv_distribution_queue_followup_id: followupQueueId.trim() || null,
           cv_distribution_queue_visit_id: visitQueueId.trim() || null,
           continue_ai_after_followup_dispatch: continueFollowupAI,
+          continue_cadence_after_followup_dispatch: continueFollowupAI && continueCadence,
           cv_distribution_queue_qualified_id: qualifiedQueueId.trim() || null,
           external_stage_blocked_send_id: blockedSendExternalStageId.trim() || null,
           external_stage_qualified_id: qualifiedExternalStageId.trim() || null,
@@ -431,16 +434,44 @@ function AdminCrmDispatchPage() {
 
       <details className="rounded-lg border p-4">
         <summary className="cursor-pointer font-medium">Atendimento após envio por follow-up</summary>
-        <div className="mt-4 flex justify-between gap-4">
-          <div>
-            <Label htmlFor="continue-followup">Manter a IA e a cadência após o envio</Label>
-            <p className="text-sm text-muted-foreground">
-              Vale para envios por etapa de follow-up nas empresas com a automação ativa.
-              A ação de pós-cadência tem prioridade na última etapa quando aplicável.
-            </p>
+        <div className="mt-4 space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Estas opções valem quando o CRM externo confirma o envio do lead por uma etapa de
+            follow-up. A ação de pós-cadência mantém a prioridade na última etapa, quando aplicável.
+          </p>
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <Label htmlFor="continue-followup">Responder novas mensagens com a IA</Label>
+              <p className="text-sm text-muted-foreground">
+                A IA pode responder se o lead voltar a escrever. Ao desligar, o atendimento
+                automático e os próximos follow-ups são encerrados após o envio.
+              </p>
+            </div>
+            <Switch
+              id="continue-followup"
+              checked={continueFollowupAI}
+              onCheckedChange={(enabled) => {
+                setContinueFollowupAI(enabled);
+                if (!enabled) setContinueCadence(false);
+              }}
+              disabled={isLoading}
+            />
           </div>
-          <Switch id="continue-followup" checked={continueFollowupAI}
-            onCheckedChange={setContinueFollowupAI} disabled={isLoading} />
+          <div className="flex items-start justify-between gap-4 border-t pt-4">
+            <div className="space-y-1">
+              <Label htmlFor="continue-cadence">Enviar os próximos follow-ups</Label>
+              <p className="text-sm text-muted-foreground">
+                Desligado por padrão. Se o envio ao CRM ocorrer no Follow Up 1, a cadência
+                termina ali. Ligue para manter os próximos lembretes da sequência.
+              </p>
+            </div>
+            <Switch
+              id="continue-cadence"
+              checked={continueFollowupAI && continueCadence}
+              onCheckedChange={setContinueCadence}
+              disabled={isLoading || !continueFollowupAI}
+            />
+          </div>
         </div>
       </details>
 

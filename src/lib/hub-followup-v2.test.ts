@@ -26,6 +26,10 @@ beforeAll(async () => {
       event_type text,status text,crm_provider text,crm_stage_id text,created_at timestamptz);
     create table followup_dispatches_v2(id bigint,id_empresa bigint,lead_id bigint,sequence_id bigint,
       step_id bigint,status text,conversation_context text,dry_run boolean,sent_to_meta_at timestamptz,failed_at timestamptz);
+    alter table followup_dispatches_v2 add column enrollment_id bigint default 7,
+      add column cancellation_reason text, add column completed_at timestamptz, add column updated_at timestamptz;
+    create table followup_enrollments_v2(id bigint,lead_id bigint,sequence_id bigint,status text,
+      cancellation_reason text,cancelled_at timestamptz,updated_at timestamptz);
     create table followup_steps_v2(id bigint,sequence_id bigint,step_order int,is_active boolean);
     create table followup_sequences_v2(id bigint,id_empresa bigint);
     create table followup_completion_events_v2(id_empresa bigint,lead_id bigint,final_dispatch_id bigint);
@@ -44,6 +48,9 @@ beforeAll(async () => {
   `);
   await db.exec(candidate);
   await db.exec(candidate);
+  const continuity = readFileSync("docs/hub-followup-continuity.sql", "utf8");
+  await db.exec(continuity);
+  await db.exec(continuity);
 }, 30000);
 afterAll(async () => {
   await db.close();
@@ -59,6 +66,7 @@ beforeEach(async () => {
     insert into crm_leads values (22,32,11,136);
     insert into crm_stages values (136,32,'Follow Up 1',true);
     insert into followup_sequences_v2 values (114,32);
+    insert into followup_enrollments_v2 values (7,11,114,'active'),(8,11,115,'active');
     insert into followup_steps_v2 values (4,114,1,true);
     insert into followup_dispatches_v2 values (5,32,11,114,4,'delivered','no_reply',false,now(),null);
     insert into followup_crm_events_v2 values (6,32,11,5,'sent','processing','hub','136',now()-interval '1 hour');
@@ -66,6 +74,49 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await db.exec("rollback");
+});
+
+it("por padrão encerra os próximos follows só após a confirmação, sem desligar a IA", async () => {
+  await db.exec(`
+    insert into followup_dispatches_v2(id,id_empresa,lead_id,sequence_id,step_id,status,dry_run,enrollment_id)
+      values (9,32,11,114,8,'queued',false,7),(10,32,11,115,12,'queued',false,8);
+    ${complete};
+  `);
+  await prepare();
+  expect(await rows("select status from followup_enrollments_v2 where id=7")).toEqual([
+    { status: "active" },
+  ]);
+  await db.exec("update crm_external_dispatch_queue set status='sent'");
+  expect(
+    await rows("select status,cancellation_reason from followup_enrollments_v2 where id=7"),
+  ).toEqual([{ status: "cancelled", cancellation_reason: "hub_followup_exported" }]);
+  expect(await rows("select status from followup_enrollments_v2 where id=8")).toEqual([
+    { status: "active" },
+  ]);
+  expect(await rows("select status from followup_dispatches_v2 order by id")).toEqual([
+    { status: "delivered" },
+    { status: "cancelled" },
+    { status: "queued" },
+  ]);
+  expect(await rows("select status,atendimento_humano from lead")).toEqual([
+    { status: "ativo", atendimento_humano: false },
+  ]);
+});
+
+it.each([
+  "update crm_external_dispatch_queue set status='failed'",
+  "update crm_external_dispatch_queue set status='cancelled'",
+  "update crm_external_dispatch_queue set trigger_type='qualified',status='sent'",
+  "update crm_external_dispatch_queue set id_empresa=9,status='sent'",
+  "update crm_external_dispatch_queue set payload='{}',status='sent'",
+  "update crm_lead_dispatch_settings set continue_cadence_after_followup_dispatch=true; update crm_external_dispatch_queue set status='sent'",
+])("preserva a cadência em %s", async (sql) => {
+  await db.exec(complete);
+  await prepare();
+  await db.exec(sql);
+  expect(await rows("select status from followup_enrollments_v2 where id=7")).toEqual([
+    { status: "active" },
+  ]);
 });
 
 it("aplica o atraso e reprocessar o mesmo evento não duplica o pedido", async () => {

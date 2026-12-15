@@ -8,7 +8,7 @@ O n8n já confirma o registro da etapa no Hub ao concluir o evento do CRM. A tra
 
 O atraso conta desde o registro do evento de envio. A fila usa o bloqueio transacional por lead do sistema atual. A qualificação pendente mantém prioridade. O pedido de follow-up pode ser restaurado pela rotina de qualificação se esta for retirada. O worker revalida a decisão antes do envio. Trocas de configuração ou de etapa, intervenção humana, saída da cadência por mudança de status e envio externo confirmado impedem o envio. A verificação antes do POST reduz duplicidade, mas não oferece garantia de execução única na API de terceiros em falhas de rede.
 
-A continuidade vem ligada para preservar a cadência. Nesse modo, um envio por etapa não muda o status do atendimento nem move o cartão para Enviado CRM. A opção desligada usa o encerramento normal do envio. Os campos de fila do CV ficam vazios por padrão. Um pedido de visita mantém a fila explícita que já tiver. A opção de fila para visita se aplica ao fluxo de agendamento, sem alterar a regra que verifica a etapa com contato.
+A IA continua respondendo por padrão, sem alterar o status do atendimento ou mover o cartão para Enviado CRM. A opção independente de enviar os próximos follow-ups vem desligada. Quando a fila confirma o envio, o Hub encerra a inscrição de origem e cancela os lembretes ainda na fila. Desligar a IA também encerra a cadência. Envios por qualificação e pós-cadência seguem suas próprias regras. Os campos de fila do CV ficam vazios por padrão. Um pedido de visita mantém a fila explícita que já tiver. A opção de fila para visita se aplica ao fluxo de agendamento, sem alterar a regra que verifica a etapa com contato.
 
 ## Simulação de leitura em 15/12/2026, por volta das 09h41 de Brasília
 
@@ -27,7 +27,7 @@ Recorte móvel de 30 dias. Última correspondência por lead após a gravação 
 
 ## Homologação e piloto
 
-1. Validar docs/hub-followup-v2-candidato.sql em homologação antes das duas funções e do painel. O painel e a função de envio leem as colunas novas. Não antecipar sua publicação.
+1. Validar docs/hub-followup-v2-candidato.sql e em seguida docs/hub-followup-continuity.sql em homologação antes das duas funções e do painel. O painel e a função de envio leem as colunas novas. Não antecipar sua publicação.
 2. Atualizar external-crms-dispatch, external-crms-dispatch-worker e o painel a partir do mesmo commit. Conferir que apenas o serviço pode chamar hub_prepare_followup_dispatch. Não é preciso editar os workflows n8n.
 3. Para observar novos eventos, criar apenas a entrada da empresa 32 em private.hub_followup_rollout com live falso e starts_at atual. Conferir as decisões da empresa em private.hub_followup_decisions. O resultado would_enqueue não solicita envio.
 4. Conferir a fila de follow-up da JCézar e a opção de continuidade com o responsável antes de liberar envios reais. Atualizar starts_at para o instante de liberação e live para verdadeiro somente para essa empresa. Conferir trigger_reference, atraso, resposta do CV, situação e distribuição real no CV no primeiro caso. Não ampliar automaticamente para as demais empresas.

@@ -585,7 +585,7 @@ export const getCrmDispatchSettings = createServerFn({ method: "GET" })
       supabaseAdmin
         .from("crm_lead_dispatch_settings")
         .select(
-          "stage_without_contact_id,stage_with_contact_id,dispatch_delay_minutes,qualification_wait_hours,send_when_qualified,continue_ai_after_qualified_dispatch,cv_distribution_queue_followup_id,cv_distribution_queue_visit_id,continue_ai_after_followup_dispatch,cv_distribution_queue_qualified_id,external_stage_blocked_send_id,external_stage_qualified_id,external_stage_unqualified_id,external_stage_visit_scheduled_id,external_stage_lost_id,external_stage_without_whatsapp_id,cv_distribution_queue_without_whatsapp_id,cv_distribution_queue_blocked_send_id,updated_at",
+          "stage_without_contact_id,stage_with_contact_id,dispatch_delay_minutes,qualification_wait_hours,send_when_qualified,continue_ai_after_qualified_dispatch,cv_distribution_queue_followup_id,cv_distribution_queue_visit_id,continue_ai_after_followup_dispatch,continue_cadence_after_followup_dispatch,cv_distribution_queue_qualified_id,external_stage_blocked_send_id,external_stage_qualified_id,external_stage_unqualified_id,external_stage_visit_scheduled_id,external_stage_lost_id,external_stage_without_whatsapp_id,cv_distribution_queue_without_whatsapp_id,cv_distribution_queue_blocked_send_id,updated_at",
         )
         .eq("id_empresa", data.id_empresa)
         .maybeSingle(),
@@ -631,6 +631,7 @@ export const getCrmDispatchSettings = createServerFn({ method: "GET" })
         qualification_wait_hours: settings?.qualification_wait_hours ?? 24,
         cv_distribution_queue_followup_id: settings?.cv_distribution_queue_followup_id ?? null,
         cv_distribution_queue_visit_id: settings?.cv_distribution_queue_visit_id ?? null,
+        continue_cadence_after_followup_dispatch: settings?.continue_cadence_after_followup_dispatch ?? false,
         continue_ai_after_followup_dispatch: settings?.continue_ai_after_followup_dispatch ?? true,
         cv_distribution_queue_qualified_id: settings?.cv_distribution_queue_qualified_id ?? null,
         external_stage_blocked_send_id: settings?.external_stage_blocked_send_id ?? null,
@@ -670,6 +671,7 @@ export const saveCrmDispatchSettings = createServerFn({ method: "POST" })
         cv_distribution_queue_followup_id: z.string().trim().regex(/^[1-9][0-9]{0,14}$/, "Informe um ID de fila positivo.").nullable().optional(),
         cv_distribution_queue_visit_id: z.string().trim().regex(/^[1-9][0-9]{0,14}$/, "Informe um ID de fila positivo.").nullable().optional(),
         continue_ai_after_followup_dispatch: z.boolean().optional(),
+        continue_cadence_after_followup_dispatch: z.boolean().optional(),
         cv_distribution_queue_qualified_id: z.string().trim().max(120).nullable().optional(),
         external_stage_blocked_send_id: z.string().trim().max(120).nullable(),
         external_stage_qualified_id: z.string().trim().max(120).nullable(),
@@ -796,6 +798,9 @@ export const saveCrmDispatchSettings = createServerFn({ method: "POST" })
           : {}),
         ...(data.cv_distribution_queue_followup_id !== undefined ? { cv_distribution_queue_followup_id: data.cv_distribution_queue_followup_id } : {}),
         ...(data.cv_distribution_queue_visit_id !== undefined ? { cv_distribution_queue_visit_id: data.cv_distribution_queue_visit_id } : {}),
+        ...(data.continue_cadence_after_followup_dispatch !== undefined || data.continue_ai_after_followup_dispatch === false
+          ? { continue_cadence_after_followup_dispatch: data.continue_ai_after_followup_dispatch !== false && data.continue_cadence_after_followup_dispatch === true }
+          : {}),
         ...(data.continue_ai_after_followup_dispatch !== undefined ? { continue_ai_after_followup_dispatch: data.continue_ai_after_followup_dispatch } : {}),
         ...(data.cv_distribution_queue_qualified_id !== undefined
           ? { cv_distribution_queue_qualified_id: data.cv_distribution_queue_qualified_id }

@@ -1509,6 +1509,7 @@ export type Database = {
           created_at: string
           cv_distribution_queue_blocked_send_id: string | null
           continue_ai_after_followup_dispatch: boolean
+          continue_cadence_after_followup_dispatch: boolean
           cv_distribution_queue_followup_id: string | null
           cv_distribution_queue_visit_id: string | null
           cv_distribution_queue_qualified_id: string | null
@@ -1536,6 +1537,7 @@ export type Database = {
           created_at?: string
           cv_distribution_queue_blocked_send_id?: string | null
           continue_ai_after_followup_dispatch?: boolean
+          continue_cadence_after_followup_dispatch?: boolean
           cv_distribution_queue_followup_id?: string | null
           cv_distribution_queue_visit_id?: string | null
           cv_distribution_queue_qualified_id?: string | null
@@ -1562,6 +1564,7 @@ export type Database = {
           created_at?: string
           cv_distribution_queue_blocked_send_id?: string | null
           continue_ai_after_followup_dispatch?: boolean
+          continue_cadence_after_followup_dispatch?: boolean
           cv_distribution_queue_followup_id?: string | null
           cv_distribution_queue_visit_id?: string | null
           cv_distribution_queue_qualified_id?: string | null
