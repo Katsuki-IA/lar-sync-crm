@@ -23,7 +23,7 @@ begin
  join vault.decrypted_secrets v on v.id=t.api_key_secret cross join ar_pilot p
  where t.id_empresa=19 and c.instance='secretaria-andrade-ribeiro' and c.enabled and not c.auto_send
  and p.enabled and md5(p.destination)='39cc167081477904995fa08adf70d4fa' and t.base_url='https://katsuki-prod.uazapi.com';
- update ar_dialog set outbound=req;
+ update ar_dialog set outbound=req where singleton = true;
  return req;
 end $$;
 
@@ -40,26 +40,26 @@ begin
  if not found then return true;end if;
  if d.phase in ('read','write','verify','review') then return true; end if;
  if cmd='iniciar 41074' then
-  update ar_dialog set phase='ask',expires=now()+interval '2 hours',feedback=null,ticket=null,due=null,last_error=null;
+  update ar_dialog set phase='ask',expires=now()+interval '2 hours',feedback=null,ticket=null,due=null,last_error=null where singleton = true;
   perform ar_say('Como foi o atendimento do TESTE SECRETÁRIA KATSUKI? Se precisar de retorno, informe hoje ou amanhã e a hora, por exemplo, amanhã às 15h. Para sair, responda CANCELAR.');
  elsif d.expires is null or d.expires<now() or d.phase='done' then return true;
  elsif cmd in ('cancelar','não','nao') then
-  update ar_dialog set phase='done',ticket=null,feedback=null,due=null;
+  update ar_dialog set phase='done',ticket=null,feedback=null,due=null where singleton = true;
   perform ar_say('Cancelado. Nada foi gravado. Para recomeçar, envie INICIAR 41074.');
  elsif d.phase='confirm' and cmd='sim' then
   if d.due is not null and d.due<=now() at time zone 'America/Sao_Paulo' then
-   update ar_dialog set phase='ask',ticket=null;
+   update ar_dialog set phase='ask',ticket=null where singleton = true;
    perform ar_say('O horário passou. Envie novamente o relato com um horário futuro.');return true;
   end if;
-  update ar_dialog set phase='read',request_id=null,changed=now();
+  update ar_dialog set phase='read',request_id=null,changed=now() where singleton = true;
  elsif d.phase='confirm' and cmd='corrigir' then
-  update ar_dialog set phase='ask',ticket=null;
+  update ar_dialog set phase='ask',ticket=null where singleton = true;
   perform ar_say('Envie o relato completo corrigido, incluindo o horário se houver retorno.');
  elsif d.phase='confirm' then
   perform ar_say('Responda SIM para gravar, CORRIGIR para refazer ou CANCELAR para sair.');
  elsif d.phase='ask' and cmd not in ('sim','corrigir') then
   update ar_dialog set phase='queue',feedback=trim(body),ticket=gen_random_uuid(),due=null,
-   changed=now(),note_id=null,task_id=null,request_id=null;
+   changed=now(),note_id=null,task_id=null,request_id=null where singleton = true;
  end if;
  return true;
 end $$;
@@ -79,10 +79,10 @@ begin
  if intent='nota' and f ~ '\m(hoje|amanh[ãa]|retorno|retornar|ligar|agendar|visita|[0-9]+h)\M' then intent:='duvida';end if;
  if intent='simples' then intent:='nota';end if;
  if intent is null or intent not in ('nota','retorno') or (intent='retorno' and (dt is null or dt<=localnow)) then
-  update ar_dialog set phase='ask',ticket=null;
+  update ar_dialog set phase='ask',ticket=null where singleton = true;
   perform ar_say('Nada foi gravado. Envie o relato com um único retorno, como “ligar amanhã às 15h”, ou comece com “Anotar:” para salvar só o texto.');return;
  end if;
- update ar_dialog set phase='confirm',due=dt,expires=now()+interval '30 minutes',changed=now();
+ update ar_dialog set phase='confirm',due=dt,expires=now()+interval '30 minutes',changed=now() where singleton = true;
  perform ar_say('Posso registrar no TESTE SECRETÁRIA KATSUKI?'||chr(10)||chr(10)||d.feedback||chr(10)||chr(10)||
  coalesce('📅 Retorno em '||to_char(dt,'DD/MM/YYYY "às" HH24:MI')||' (Brasília).','📝 Apenas anotação, sem tarefa.')||
  chr(10)||'Responda SIM, CORRIGIR ou CANCELAR em até 30 minutos.');
@@ -99,9 +99,9 @@ begin
  select * into strict d from ar_dialog for update;
  if d.phase in ('off','done','review') then return;end if;
  if d.phase in ('ask','queue','thinking','confirm') and d.expires<now() then
-  update ar_dialog set phase='done',feedback=null,ticket=null;return;end if;
+  update ar_dialog set phase='done',feedback=null,ticket=null where singleton = true;return;end if;
  if d.phase='queue' then
-  update ar_dialog set phase='thinking',changed=now();
+  update ar_dialog set phase='thinking',changed=now() where singleton = true;
   if lower(d.feedback) like 'anotar:%' then perform ar_preview(d.ticket,'simples');return;end if;
   return query select d.ticket,d.feedback;return;
  elsif d.phase='thinking' and d.changed<now()-interval '90 seconds' then
@@ -131,7 +131,7 @@ begin
      where t->>'nome'=marker||' Retorno' and (t->>'data')::timestamp=d.due;
     if d.phase='verify' or nid is not null or tid is not null then
      if nid is null or (d.due is not null and tid is null) then raise exception 'verify';end if;
-     update ar_dialog set phase='done',note_id=nid,task_id=tid,feedback=null,changed=now();
+     update ar_dialog set phase='done',note_id=nid,task_id=tid,feedback=null,changed=now() where singleton = true;
      perform ar_say('✅ Anotação #'||nid||' conferida no CV.'||coalesce(chr(10)||'📅 Retorno #'||tid||' em '||to_char(d.due,'DD/MM/YYYY HH24:MI')||'.','')||chr(10)||'Para novo teste, envie INICIAR 41074.');
      return;
     end if;
@@ -143,14 +143,14 @@ begin
     end if;
     req:=net.http_post(url:=base,headers:=hdr,body:=jsonb_build_object('idlead',41074,'nome',l->>'nome',
      'email',l->>'email','telefone',right(l->>'telefone',11),'permitir_alteracao',true,'interacoes',jsonb_build_array(item)),timeout_milliseconds:=25000);
-    update ar_dialog set phase='write',request_id=req,changed=now();return;
+    update ar_dialog set phase='write',request_id=req,changed=now() where singleton = true;return;
    end if;
   end if;
   if d.phase='read' and d.changed<now()-interval '5 minutes' then raise exception 'expired';end if;
   req:=net.http_get(url:=base,headers:=hdr,params:='{"idlead":"41074","limit":"1"}',timeout_milliseconds:=25000);
-  update ar_dialog set phase=case when d.phase='write' then 'verify' else 'read' end,request_id=req,changed=now();
+  update ar_dialog set phase=case when d.phase='write' then 'verify' else 'read' end,request_id=req,changed=now() where singleton = true;
  exception when others then
-  update ar_dialog set phase='review',last_error=case when sqlstate='P0001' then sqlerrm else sqlstate end;
+  update ar_dialog set phase='review',last_error=case when sqlstate='P0001' then sqlerrm else sqlstate end where singleton = true;
   perform ar_say('Não consegui confirmar a operação. Confira a ficha antes de repetir. O teste está pausado.');
  end;
 end $$;
