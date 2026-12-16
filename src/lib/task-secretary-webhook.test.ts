@@ -57,6 +57,19 @@ it("blocks Uazapi groups and API echoes", () => {
     incomingUazapi({ ...p, message: { ...p.message, wasSentByApi: true } }, "test"),
   ).toBeNull();
 });
+it("handles AR direct LID replies without accepting groups, bots or conflicting senders", () => {
+  const instanceName = "secretaria-andrade-ribeiro";
+  const parse = (extra = {}, instance = instanceName) => incomingUazapi({
+    EventType: "messages", instanceName: instance,
+    message: { sender: "123456789012345@lid", chatid: "554199999999@s.whatsapp.net",
+      fromMe: false, isGroup: false, text: "SIM", messageid: "test", ...extra },
+  }, instance);
+  expect(parse()?.p_phone).toBe("554199999999");
+  expect(parse({}, "other")).toBeNull();
+  for (const change of [{isGroup:true},{wasSentByApi:true},{fromMe:true},{chatid:"123@lid"},
+    {chatid:"123@g.us"},{sender_pn:"554188888888@s.whatsapp.net"},{sender:"invalid"}])
+    expect(parse(change)).toBeNull();
+});
 it("authenticates before accepting provider events and returns bridge response", async () => {
   const receive = vi.fn(async () => ({ status: "accepted" }));
   const handler = createSecretaryWebhook({

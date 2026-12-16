@@ -38,7 +38,11 @@ export function incomingUazapi(payload: Record<string, any>, instance: string) {
   const m = payload.message;
   if (!m || m.fromMe !== false || m.isGroup !== false || m.wasSentByApi === true) return null;
   const personal = /^[1-9][0-9]{9,14}@s\.whatsapp\.net$/;
-  const jid = personal.test(m.sender) ? m.sender : m.sender_pn;
+  // In AR direct chats Uazapi may supply only the sender LID and a phone chat JID.
+  // Never use the LID as a phone or override a conflicting explicit phone.
+  const directAR = instance === "secretaria-andrade-ribeiro" &&
+    /^[1-9][0-9]{0,19}@lid$/.test(m.sender) && !m.sender_pn && personal.test(m.chatid);
+  const jid = personal.test(m.sender) ? m.sender : directAR ? m.chatid : m.sender_pn;
   // Never recover a personal sender from a group/broadcast event.
   if (
     typeof m.chatid !== "string" ||
