@@ -47,6 +47,7 @@ alter table crm_opportunity_events add column from_stage_id bigint;
 create table private.hub_configuration_audit(id_empresa bigint,actor_id uuid,kind text,record_id bigint,before_data jsonb,after_data jsonb);`);
   await db.exec(sql("commercial-settings-candidate.sql"));
   await db.exec(sql("../supabase/migrations/20261216140000_internal_crm_visit_progress.sql"));
+  await db.exec(sql("../supabase/migrations/20261216150000_internal_crm_lost.sql"));
 }, 30000);
 afterAll(async () => await db.close());
 beforeEach(async () => {
@@ -104,6 +105,53 @@ it("desligado não intercepta; ligado cria na etapa mapeada sem duplicar ou reat
   expect((await query("select * from crm_opportunity_events")).length).toBe(1);
 });
 const visitDispatch = "select public.hub_dispatch_internal_crm(1,1,'visit') r";
+const lostDispatch = "select public.hub_dispatch_internal_crm(1,1,'lost') r";
+const loseLead = "update crm_stages set nome='Perdido' where id=10";
+const lossNode = readFileSync("mcp/internal-lost-dispatch.mjs", "utf8").split("`")[1];
+it("cria uma única oportunidade perdida após desistência", async () => {
+  expect((await query(lossNode, [1, 1]))[0].dispatch.handled).toBe(false);
+  await query(
+    "insert into crm_stages(id,id_empresa,module,ativo,nome,id_funnel) values(35,1,'crm',true,'Perdido',7)",
+  );
+  const dest = { ...mapping, lost: { funnel_id: 7, stage_id: 35 } };
+  await enable(dest);
+  expect((await query(lossNode, [1, 1]))[0].dispatch.skipped).toBe("lead_changed");
+  await query(loseLead);
+  expect((await query(lossNode, [1, 1]))[0].dispatch.created).toBe(true);
+  expect((await query(lossNode, [1, 1]))[0].dispatch.created).toBe(false);
+  expect(await query("select stage_id,version from crm_opportunities")).toEqual([
+    { stage_id: 35, version: 0 },
+  ]);
+});
+it("desistência move uma única vez, preserva o corretor e registra a perda", async () => {
+  await setupVisit(34);
+  await query(loseLead);
+  await query(lostDispatch);
+  await query(lostDispatch);
+  expect(await query("select stage_id,assigned_to,version from crm_opportunities")).toEqual([
+    { stage_id: 35, assigned_to: actor, version: 1 },
+  ]);
+  expect(
+    await query(
+      "select from_stage_id,to_stage_id from crm_opportunity_events where kind='stage_changed'",
+    ),
+  ).toEqual([{ from_stage_id: 34, to_stage_id: 35 }]);
+});
+it.each(["Fechamento", "Ganho", "Contrato assinado"])("não perde negócio em %s", async (name) => {
+  await setupVisit(34);
+  await query("update crm_stages set nome=$1 where id=34", [name]);
+  await query(loseLead);
+  await query(lostDispatch);
+  expect((await query("select stage_id from crm_opportunities"))[0].stage_id).toBe(34);
+});
+it("não altera negócio em reenvio antigo ou sem destino dedicado", async () => {
+  await enable();
+  await query("select public.hub_dispatch_internal_crm(1,1)");
+  await query(lostDispatch);
+  await query(loseLead);
+  await query(lostDispatch);
+  expect((await query("select stage_id from crm_opportunities"))[0].stage_id).toBe(31);
+});
 async function setupVisit(stage: number, mapped = true) {
   await db.exec(`insert into crm_stages(id,id_empresa,module,ativo,nome,id_funnel,ordem) values
     (11,1,'ia',true,'Visita Agendada',6,3),(33,1,'crm',true,'Agenda',7,3),
