@@ -1,0 +1,43 @@
+-- Run in an idle pilot. All queued messages roll back.
+begin;
+do $$
+declare dest text; a record; f record; d date:=(now() at time zone 'America/Sao_Paulo')::date; firstticket uuid;
+begin
+ if exists(select from private.ar_review) or not exists(select from private.ar_dialog where phase='done') then raise exception 'pilot busy';end if;
+ select destination into strict dest from private.ar_pilot;
+ select * into f from private.ar_when('na próxima sexta-feira às três da tarde','2026-12-16');
+ if f.day_at+f.time_at is distinct from timestamp '2026-12-18 15:00' or f.unclear then raise exception 'weekday';end if;
+ if not (select unclear from private.ar_when('31/02 às 13h',d)) or not (select unclear from private.ar_when('amanhã às 15h ou 16h',d)) then raise exception 'invalid';end if;
+ if (select time_at from private.ar_when('amanhã às 15h30',d)) is distinct from time '15:30' then raise exception 'minute';end if;
+ perform private.ar_answer(dest,'sched1','agendar 41074');
+ perform private.ar_answer(dest,'sched2','pediu para ligar amanhã');
+ select * into strict a from private.ar_review_tick();
+ perform private.ar_review_preview(a.tok,'contato','retorno');
+ if not exists(select from private.ar_review where booking_day=d+1 and phase='ask') then raise exception 'missing time';end if;
+ update private.ar_review set phase='transcribe' returning ticket into firstticket;
+ perform private.ar_review_transcript(firstticket,'às três e meia da tarde');
+ perform private.ar_review_tick();
+ if not exists(select from private.ar_review where due=d+1+time '15:30' and phase='confirm') then raise exception 'voice';end if;
+ perform private.ar_answer(dest,'sched3','corrigir');
+ perform private.ar_answer(dest,'sched4','retornar hoje às 00:01');
+ select * into strict a from private.ar_review_tick();
+ perform private.ar_review_preview(a.tok,'contato','retorno');
+ if not exists(select from private.ar_review where due is null and phase='ask') then raise exception 'past';end if;
+ perform private.ar_answer(dest,'sched5','cancelar');
+ perform private.ar_answer(dest,'sched6','AGENDAR 41074');
+ perform private.ar_answer(dest,'sched7','ligar amanhã às 15h');
+ select * into strict a from private.ar_review_tick();
+ perform private.ar_review_preview(a.tok,'contato','retorno');
+ if not exists(select from private.ar_dialog where phase='done') then raise exception 'early';end if;
+ perform private.ar_answer(dest,'sched8','SIM');
+ select ticket into firstticket from private.ar_dialog;
+ perform private.ar_answer(dest,'sched8','SIM');
+ if not exists(select from private.ar_dialog where phase='read' and due=d+1+time '15:00' and ticket=firstticket and feedback='ligar amanhã às 15h') then raise exception 'handoff';end if;
+ update private.ar_dialog set phase='done';
+ insert into private.ar_review(lead,phase,relato) values(9000123,'think','ligar amanhã às 16h') returning ticket into firstticket;
+ perform private.ar_review_preview(firstticket,'contato','retorno');
+ perform private.ar_answer(dest,'sched9','SIM');
+ if not exists(select from private.ar_dialog where phase='done') or exists(select from private.ar_review) then raise exception 'isolation';end if;
+end $$;
+select true passed;
+rollback;
