@@ -120,7 +120,7 @@ end $$;
 revoke all on function public.hub_prepare_followup_dispatch(uuid) from public,anon,authenticated;
 grant execute on function public.hub_prepare_followup_dispatch(uuid) to service_role;
 
--- Only new events for internal companies with an explicit Follow Up 4 rule.
+-- CINCON only. No other company is enrolled by this migration.
 insert into private.hub_followup_rollout(id_empresa,live,starts_at,internal_only)
 select m.id_empresa,true,now(),true
 from private.hub_internal_crm_settings m
@@ -129,7 +129,7 @@ join public.empresa_dados ed on ed.id=m.id_empresa
 join public.credentials cred on cred.id_empresa=m.id_empresa
 join public.crm_lead_dispatch_settings cfg on cfg.id_empresa=m.id_empresa
 join public.crm_stages st on st.id=cfg.stage_without_contact_id and st.id_empresa=m.id_empresa
-where m.enabled and h.crm and h.atendimento_ia and ed.default_crm in ('katsuki','katsuki_crm')
+where m.id_empresa=46 and m.enabled and h.crm and h.atendimento_ia and ed.default_crm in ('katsuki','katsuki_crm')
   and lower(trim(cred.default_crm)) in ('hub','katsuki')
   and st.module='ia' and st.ativo and st.nome='Follow Up 4'
 on conflict(id_empresa) do nothing;

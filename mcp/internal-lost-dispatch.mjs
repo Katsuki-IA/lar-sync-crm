@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 
 export const lostSQL = `
 select case
+  -- Keep the original path outside the CINCON rollout.
+  when $1::bigint <> 46 then jsonb_build_object('handled',false)
   when not exists (
     select 1 from private.hub_internal_crm_settings where id_empresa=$1::bigint and enabled
   ) then jsonb_build_object('handled',false)

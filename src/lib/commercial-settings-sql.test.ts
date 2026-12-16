@@ -107,7 +107,8 @@ it("desligado não intercepta; ligado cria na etapa mapeada sem duplicar ou reat
 const visitDispatch = "select public.hub_dispatch_internal_crm(1,1,'visit') r";
 const lostDispatch = "select public.hub_dispatch_internal_crm(1,1,'lost') r";
 const loseLead = "update crm_stages set nome='Perdido' where id=10";
-const lossNode = readFileSync("mcp/internal-lost-dispatch.mjs", "utf8").split("`")[1];
+const productionLossNode = readFileSync("mcp/internal-lost-dispatch.mjs", "utf8").split("`")[1];
+const lossNode = productionLossNode.replace("<> 46", "<> 1");
 it("cria uma única oportunidade perdida após desistência", async () => {
   expect((await query(lossNode, [1, 1]))[0].dispatch.handled).toBe(false);
   await query(
@@ -117,6 +118,7 @@ it("cria uma única oportunidade perdida após desistência", async () => {
   await enable(dest);
   expect((await query(lossNode, [1, 1]))[0].dispatch.skipped).toBe("lead_changed");
   await query(loseLead);
+  expect((await query(productionLossNode, [1, 1]))[0].dispatch.handled).toBe(false);
   expect((await query(lossNode, [1, 1]))[0].dispatch.created).toBe(true);
   expect((await query(lossNode, [1, 1]))[0].dispatch.created).toBe(false);
   expect(await query("select stage_id,version from crm_opportunities")).toEqual([
