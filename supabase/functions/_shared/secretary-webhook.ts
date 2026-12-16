@@ -53,6 +53,13 @@ export function incomingUazapi(payload: Record<string, any>, instance: string) {
   )
     return null;
   const id = m.messageid ?? m.messageId;
+  // Pass only the reference. The pilot verifies it against its own outbound messages.
+  const quoted = instance === "secretaria-andrade-ribeiro"
+    ? m.quoted || m.content?.contextInfo?.stanzaID || m.contextInfo?.stanzaID
+    : undefined;
+  const context = quoted
+    ? { p_reply_to: typeof quoted === "string" && /^[\w:-]{1,200}$/.test(quoted) ? quoted : "!invalid" }
+    : {};
   if (instance === "secretaria-andrade-ribeiro") {
     const thumb = /^👍(?:[🏻-🏿]|\uFE0F)?$/u;
     if (/^reaction(?:message)?$/i.test(m.messageType) || m.reaction) {
@@ -77,7 +84,7 @@ export function incomingUazapi(payload: Record<string, any>, instance: string) {
     if (typeof id !== "string" || !/^[\w:-]{1,200}$/.test(id) || m.isViewOnce === true ||
         m.content?.viewOnce === true || Number(m.content?.seconds ?? m.seconds ?? 0) > 90)
       return null;
-    return { p_instance: instance, p_phone: jid.split("@")[0], p_event_id: id, p_audio: true };
+    return { p_instance: instance, p_phone: jid.split("@")[0], p_event_id: id, p_audio: true, ...context };
   }
   if (
     typeof id !== "string" ||
@@ -88,7 +95,7 @@ export function incomingUazapi(payload: Record<string, any>, instance: string) {
     m.text.length > 500
   )
     return null;
-  return { p_instance: instance, p_phone: jid.split("@")[0], p_event_id: id, p_body: m.text };
+  return { p_instance: instance, p_phone: jid.split("@")[0], p_event_id: id, p_body: m.text, ...context };
 }
 
 type Config = { provider: string; instance: string };
