@@ -5,6 +5,19 @@ import {
   incomingUazapi,
 } from "../../supabase/functions/_shared/secretary-webhook";
 const token = "fake-webhook-token-".repeat(3);
+it("only passes a direct AR voice reference without keys or captions", () => {
+  const instance = "secretaria-andrade-ribeiro";
+  const sender = "5511999999999@s.whatsapp.net";
+  const message = { sender, chatid: sender, fromMe: false, isGroup: false, messageid: "a-1",
+    messageType: "AudioMessage", text: "SIM", content: { seconds: 28, mediaKey: "secret" } };
+  const read = (patch = {}, name = instance) => incomingUazapi({
+    EventType: "messages", instanceName: name, message: { ...message, ...patch },
+  }, name);
+  expect(read()).toEqual({ p_phone: "5511999999999", p_instance: instance, p_event_id: "a-1", p_audio: true });
+  for (const patch of [{ isGroup: true }, { fromMe: true }, { wasSentByApi: true },
+    { content: { seconds: 91 } }, { content: { viewOnce: true } }]) expect(read(patch)).toBeNull();
+  expect(read({ text: "" }, "other")).toBeNull();
+});
 const payload = {
   instance: "test",
   event: "messages.upsert",

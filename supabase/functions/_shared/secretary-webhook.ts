@@ -53,6 +53,14 @@ export function incomingUazapi(payload: Record<string, any>, instance: string) {
   )
     return null;
   const id = m.messageid ?? m.messageId;
+  // Never forward provider media URLs, keys or embedded audio.
+  if (instance === "secretaria-andrade-ribeiro" &&
+      (/^(audioMessage|ptt|audio)$/i.test(m.messageType) || /^(audio|ptt)$/i.test(m.mediaType))) {
+    if (typeof id !== "string" || !/^[\w:-]{1,200}$/.test(id) || m.isViewOnce === true ||
+        m.content?.viewOnce === true || Number(m.content?.seconds ?? m.seconds ?? 0) > 90)
+      return null;
+    return { p_instance: instance, p_phone: jid.split("@")[0], p_event_id: id, p_audio: true };
+  }
   if (
     typeof id !== "string" ||
     !id ||
