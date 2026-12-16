@@ -1,0 +1,65 @@
+{
+  "name": "Hub | AR 19 | Lista diária privada · Priscila",
+  "nodes": [
+    {
+      "id": "496cbea8-887e-4d39-b568-5c809317e55a",
+      "name": "Verificar horário",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "11c606b6-d4d2-4b58-ab4f-f843fb28c0ca",
+      "name": "Prioridades da carteira 318",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        280,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select private.ar_daily_tick() as status",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Verificar horário": {
+      "main": [
+        [
+          {
+            "node": "Prioridades da carteira 318",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  }
+}
