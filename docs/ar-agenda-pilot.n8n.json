@@ -1,0 +1,65 @@
+{
+  "name": "Hub | AR 19 | Agenda privada 41074",
+  "nodes": [
+    {
+      "id": "ca1a8ad6-4a35-4d05-8495-69db42643de7",
+      "name": "Verificar agenda",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c6cb6e90-6071-4a7b-96f1-c448d7e8d4c6",
+      "name": "Processar agenda do piloto",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        280,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select private.ar_agenda_tick() as status",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Verificar agenda": {
+      "main": [
+        [
+          {
+            "node": "Processar agenda do piloto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  }
+}
