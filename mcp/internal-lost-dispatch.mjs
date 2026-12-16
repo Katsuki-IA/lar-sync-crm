@@ -2,17 +2,14 @@ import assert from "node:assert/strict";
 
 export const lostSQL = `
 select case
-  -- Keep the original path outside the CINCON rollout.
-  when $1::bigint <> 46 then jsonb_build_object('handled',false)
-  when not exists (
-    select 1 from private.hub_internal_crm_settings where id_empresa=$1::bigint and enabled
-  ) then jsonb_build_object('handled',false)
   when not exists (
     select 1 from private.hub_internal_crm_settings m
-    where m.id_empresa=$1::bigint and m.destinations->'lost' is not null
-      and m.destinations->'lost' is distinct from m.destinations->'unqualified'
-      and m.destinations->'lost' is distinct from m.destinations->'qualified'
-  ) then jsonb_build_object('handled',true,'skipped','no_dedicated_lost_stage')
+    join public.empresa_dados e on e.id=m.id_empresa
+    where m.id_empresa=$1::bigint and m.enabled and e.default_crm in ('katsuki','katsuki_crm')
+  ) then jsonb_build_object('handled',false)
+  when not exists (
+    select 1 from public.hub_company_modules where id_empresa=$1::bigint and crm and atendimento_ia
+  ) then jsonb_build_object('handled',true,'skipped','inactive_modules')
   when exists (
     select 1 from public.crm_leads l
     join public.crm_stages s on s.id=l.crm_stage_id and s.id_empresa=l.id_empresa
@@ -35,6 +32,16 @@ export function patchLost(original) {
     pg?.credentials?.postgres && pg.parameters.query.includes("lead_no_interest_stage_change"),
   );
   assert.ok(w.nodes.some((n) => n.name === "sucesso"));
+  const installed = w.nodes.find((n) => n.name === dispatch);
+  if (installed) {
+    assert.equal(installed.id, "da7fc2f9-e7c3-4b34-95b6-cc0177597ea1");
+    assert.ok(installed.parameters.query.includes("$1::bigint <> 46"));
+    assert.deepEqual(w.connections[from].main, [link(dispatch)]);
+    assert.deepEqual(w.connections[dispatch].main, [link(gate)]);
+    assert.deepEqual(w.connections[gate].main, [link(external), link("sucesso")]);
+    installed.parameters.query = lostSQL;
+    return w;
+  }
   assert.ok(!w.nodes.some((n) => [dispatch, gate].includes(n.name)));
   assert.deepEqual(w.connections[from].main, [link(external)]);
   w.nodes.push(

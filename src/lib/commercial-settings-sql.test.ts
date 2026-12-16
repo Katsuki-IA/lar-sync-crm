@@ -6,7 +6,7 @@ const fixture = `
 create schema auth;create schema private;create role anon;create role authenticated;create role service_role;
 create function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
 create table public.crm_users(id uuid primary key,auth_user_id uuid,id_empresa bigint,nome text,active boolean,role text);
-create table public.hub_company_modules(id_empresa bigint primary key,crm boolean);
+create table public.hub_company_modules(id_empresa bigint primary key,crm boolean,atendimento_ia boolean default true);
 create table public.empreendimento(id bigint primary key,id_empresa bigint,nome text);
 create table public.crm_stages(id bigint primary key,id_empresa bigint,module text,ativo boolean,nome text,id_funnel bigint,ordem integer default 1);
 create table public.crm_funnels(id bigint primary key,id_empresa bigint,module text,ativo boolean);
@@ -107,8 +107,37 @@ it("desligado não intercepta; ligado cria na etapa mapeada sem duplicar ou reat
 const visitDispatch = "select public.hub_dispatch_internal_crm(1,1,'visit') r";
 const lostDispatch = "select public.hub_dispatch_internal_crm(1,1,'lost') r";
 const loseLead = "update crm_stages set nome='Perdido' where id=10";
-const productionLossNode = readFileSync("mcp/internal-lost-dispatch.mjs", "utf8").split("`")[1];
-const lossNode = productionLossNode.replace("<> 46", "<> 1");
+const lossNode = readFileSync("mcp/internal-lost-dispatch.mjs", "utf8").split("`")[1];
+it("reutiliza Perdido na Oy, cria na Marvi e preserva os outros destinos", async () => {
+  const migration = sql("../supabase/migrations/20261216160100_oy_marvi_lost_destinations.sql");
+  await db.exec("begin");
+  try {
+    await db.exec(`
+      alter table empresa_dados add column nome text;
+      insert into empresa_dados values(28,'katsuki','Oy Empreendimentos'),(33,'katsuki','Marvi');
+      insert into crm_users(id,id_empresa,role) values(gen_random_uuid(),28,'ai_agent'),(gen_random_uuid(),33,'ai_agent');
+      insert into crm_funnels(id,id_empresa,module,ativo) values(17,28,'crm',true),(19,33,'crm',true);
+      insert into crm_stages(id,id_empresa,module,ativo,nome,id_funnel,ordem) values
+        (174,28,'crm',true,'Perdido',17,6),(173,33,'crm',true,'Fechamento',19,5);
+      insert into private.hub_internal_crm_settings(id_empresa,enabled,revision,destinations) values
+        (28,true,1,'{"lost":{"stage_id":159,"funnel_id":17},"qualified":{"stage_id":160,"funnel_id":17}}'),
+        (33,true,1,'{"lost":{"stage_id":169,"funnel_id":19},"unqualified":{"stage_id":169,"funnel_id":19}}');`);
+    await db.exec(migration);
+    await db.exec(migration);
+    expect(
+      await query(`select m.id_empresa,s.nome,s.ordem,m.revision,
+      coalesce(destinations#>>'{qualified,stage_id}',destinations#>>'{unqualified,stage_id}') as original
+      from private.hub_internal_crm_settings m join crm_stages s on s.id=(destinations#>>'{lost,stage_id}')::bigint
+      and m.id_empresa=s.id_empresa where m.id_empresa in (28,33) order by 1`),
+    ).toEqual([
+      { id_empresa: 28, nome: "Perdido", ordem: 6, revision: 2, original: "160" },
+      { id_empresa: 33, nome: "Perdido", ordem: 6, revision: 2, original: "169" },
+    ]);
+    expect(await query("select id from crm_stages where nome='Perdido'")).toHaveLength(2);
+  } finally {
+    await db.exec("rollback");
+  }
+});
 it("cria uma única oportunidade perdida após desistência", async () => {
   expect((await query(lossNode, [1, 1]))[0].dispatch.handled).toBe(false);
   await query(
@@ -118,7 +147,7 @@ it("cria uma única oportunidade perdida após desistência", async () => {
   await enable(dest);
   expect((await query(lossNode, [1, 1]))[0].dispatch.skipped).toBe("lead_changed");
   await query(loseLead);
-  expect((await query(productionLossNode, [1, 1]))[0].dispatch.handled).toBe(false);
+  expect((await query(lossNode, [2, 1]))[0].dispatch.handled).toBe(false);
   expect((await query(lossNode, [1, 1]))[0].dispatch.created).toBe(true);
   expect((await query(lossNode, [1, 1]))[0].dispatch.created).toBe(false);
   expect(await query("select stage_id,version from crm_opportunities")).toEqual([

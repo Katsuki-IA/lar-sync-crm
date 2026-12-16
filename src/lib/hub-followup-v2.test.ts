@@ -53,7 +53,7 @@ beforeAll(async () => {
   await db.exec(continuity);
   await db.exec(`
     alter table crm_leads add column qualificado smallint default 0;
-    alter table lead add column last_message_timestamp text;
+    alter table lead add column last_message_timestamp text, add column updated_at timestamptz;
     alter table crm_stages add column module text default 'ia';
     create table hub_company_modules(id_empresa bigint,crm boolean,atendimento_ia boolean);
     create function private.hub_dispatch_internal_crm(bigint,bigint,text) returns jsonb language sql as $$
@@ -61,6 +61,9 @@ beforeAll(async () => {
     $$;`);
   await db.exec(
     readFileSync("supabase/migrations/20261216150100_internal_crm_followup.sql", "utf8"),
+  );
+  await db.exec(
+    readFileSync("supabase/migrations/20261216160000_internal_crm_company_rules.sql", "utf8"),
   );
 }, 30000);
 afterAll(async () => {
@@ -94,6 +97,52 @@ const internal = `
   update private.hub_followup_rollout set internal_only=true;
   update followup_steps_v2 set step_order=4;
   update crm_stages set nome='Follow Up 4';`;
+it.each([1, 2, 3, 4])(
+  "empresa nova usa follow %i configurado mesmo com provedor do Hub em branco",
+  async (step) => {
+    await db.exec(`
+    delete from private.hub_followup_rollout;
+    update credentials set default_crm='';
+    update empresa_dados set default_crm='katsuki';
+    insert into hub_company_modules values(32,true,true);
+    insert into private.hub_internal_crm_settings values(32,false);
+    update private.hub_internal_crm_settings set enabled=true;
+    update followup_steps_v2 set step_order=${step};
+    update crm_stages set nome='Follow Up ${step}';
+    update followup_crm_events_v2 set created_at=now();
+    ${complete};`);
+    expect(await rows("select live,internal_only from private.hub_followup_rollout")).toEqual([
+      { live: true, internal_only: true },
+    ]);
+    expect(
+      await rows(
+        "select trigger_reference,scheduled_at=now()+interval '30 minutes' as due from crm_external_dispatch_queue",
+      ),
+    ).toEqual([{ trigger_reference: "FUP" + step, due: true }]);
+  },
+);
+it("aplica etapa com contato e encerra IA quando solicitado", async () => {
+  await db.exec(
+    internal +
+      `
+    update followup_dispatches_v2 set conversation_context='engaged';
+    update crm_lead_dispatch_settings set stage_with_contact_id=136,stage_without_contact_id=null,continue_ai_after_followup_dispatch=false;
+    ${complete};`,
+  );
+  expect(await prepare()).toMatchObject([{ result: { action: "sent" } }]);
+  expect(await rows("select status from lead")).toEqual([{ status: "Enviado CRM" }]);
+});
+it("preserva ativação externa já existente e não envia com regra vazia", async () => {
+  await db.exec("insert into private.hub_internal_crm_settings values(32,true)");
+  expect(await rows("select internal_only from private.hub_followup_rollout")).toEqual([
+    { internal_only: false },
+  ]);
+  await db.exec(
+    "update empresa_dados set default_crm='katsuki';update crm_lead_dispatch_settings set stage_without_contact_id=null;" +
+      complete,
+  );
+  expect(await rows("select * from crm_external_dispatch_queue")).toEqual([]);
+});
 it("registra envio interno e recibo após o prazo, sem acionar HTTP", async () => {
   await db.exec(internal + complete);
   expect(

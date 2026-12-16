@@ -37,4 +37,10 @@ test("only external destinations reach the original HTTP node", () => {
   for (const dispatch of [{ handled: true }, { handled: true, skipped: "lead_changed" }, {}])
     assert.equal(check({ dispatch }), false);
   assert.throws(() => patchLost(next));
+  pg.parameters.query = "select $1::bigint <> 46";
+  const global = patchLost(next);
+  assert.deepEqual(global.connections, next.connections);
+  assert.equal(global.nodes.length, next.nodes.length);
+  assert.ok(!global.nodes.at(-2).parameters.query.includes("<> 46"));
+  assert.ok(global.nodes.at(-2).parameters.query.includes("m.enabled"));
 });
