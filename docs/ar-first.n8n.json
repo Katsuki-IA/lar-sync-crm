@@ -1,0 +1,65 @@
+{
+  "name": "Hub | AR 19 | Primeiro atendimento privado",
+  "nodes": [
+    {
+      "id": "76b8d8a2-43bf-433f-9f7b-6b249a746635",
+      "name": "Verificar prazos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d7dfd763-0d17-4d0e-a982-99c793d1a46c",
+      "name": "Conferir atendimento no CV",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        280,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WyPVUxmqPcUYXxCq",
+          "name": "Supabase-unico"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select private.ar_first_tick() as status",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Verificar prazos": {
+      "main": [
+        [
+          {
+            "node": "Conferir atendimento no CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  }
+}
