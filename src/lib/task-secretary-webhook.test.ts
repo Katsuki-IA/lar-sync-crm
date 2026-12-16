@@ -5,6 +5,23 @@ import {
   incomingUazapi,
 } from "../../supabase/functions/_shared/secretary-webhook";
 const token = "fake-webhook-token-".repeat(3);
+it("accepts only targeted thumbs on personal AR messages", () => {
+  const instance = "secretaria-andrade-ribeiro";
+  const sender = "5511999999999@s.whatsapp.net";
+  const read = (patch = {}) => incomingUazapi({
+    EventType: "messages", instanceName: instance,
+    message: { sender, chatid: sender, fromMe: false, isGroup: false, messageid: "evt1",
+      messageType: "ReactionMessage", reaction: "prompt1", text: "👍", ...patch },
+  }, instance);
+  const expected = { p_instance: instance, p_phone: "5511999999999", p_event_id: "evt1", p_thumb_target: "prompt1" };
+  expect(read()).toEqual(expected);
+  expect(read({ text: "👍🏽" })).toEqual(expected);
+  expect(read({ reaction: "", content: { key: { id: "prompt1" }, text: "👍" } })).toEqual(expected);
+  for (const patch of [{ text: "" }, { text: "❤️" }, { reaction: "" }, { fromMe: true },
+    { isGroup: true }, { wasSentByApi: true }, { content: { key: { id: "other" } } },
+    { content: { text: "" } }, { messageType: "Conversation", reaction: "" }])
+    expect(read(patch)).toBeNull();
+});
 it("only passes a direct AR voice reference without keys or captions", () => {
   const instance = "secretaria-andrade-ribeiro";
   const sender = "5511999999999@s.whatsapp.net";

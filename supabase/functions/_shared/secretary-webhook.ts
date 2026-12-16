@@ -53,6 +53,24 @@ export function incomingUazapi(payload: Record<string, any>, instance: string) {
   )
     return null;
   const id = m.messageid ?? m.messageId;
+  if (instance === "secretaria-andrade-ribeiro") {
+    const thumb = /^👍(?:[🏻-🏿]|\uFE0F)?$/u;
+    if (/^reaction(?:message)?$/i.test(m.messageType) || m.reaction) {
+      const key = m.content?.key;
+      const target = m.reaction || key?.id;
+      const emoji = m.content?.text ?? m.text;
+      if (
+        !/^reaction(?:message)?$/i.test(m.messageType) ||
+        typeof id !== "string" || !/^[\w:-]{1,200}$/.test(id) ||
+        typeof target !== "string" || !/^[\w:-]{1,200}$/.test(target) ||
+        typeof emoji !== "string" || !thumb.test(emoji) ||
+        (m.text && m.text !== emoji) ||
+        (key?.id && target !== key.id && !target.endsWith(":" + key.id))
+      ) return null;
+      return { p_instance: instance, p_phone: jid.split("@")[0], p_event_id: id, p_thumb_target: target };
+    }
+    if (typeof m.text === "string" && thumb.test(m.text.trim())) return null;
+  }
   // Never forward provider media URLs, keys or embedded audio.
   if (instance === "secretaria-andrade-ribeiro" &&
       (/^(audioMessage|ptt|audio)$/i.test(m.messageType) || /^(audio|ptt)$/i.test(m.mediaType))) {
