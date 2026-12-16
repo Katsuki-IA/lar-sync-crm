@@ -1,7 +1,7 @@
 begin;
 do $$
 declare flow jsonb:='[{"idsituacao":9,"nome":"Visita Agendada","disponivel":false},{"idsituacao":8,"nome":"Visita Realizada","disponivel":true},{"idsituacao":5,"nome":"Reserva","disponivel":false},{"idsituacao":3,"nome":"Descartado","disponivel":true,"flags":{"cancelada":"S"}}]';
- msg text; a private.ar_queries; invalid jsonb;
+ msg text; a private.ar_queries; invalid jsonb; baseline bigint;
 begin
  msg:=private.ar_stage_text(9,flow);
  if msg not like '%Visita Agendada%Visita Realizada%Descartado (exige motivo)%' or msg like '%Reserva%' then raise exception 'wrong stages';end if;
@@ -14,7 +14,10 @@ begin
   end;
  end loop;
  if exists(select from private.ar_queries where answered is null) then raise exception 'busy';end if;
+ select coalesce(max(id),0) into baseline from net.http_request_queue;
  perform private.ar_turn('Etapas do teste',null,false,now());
+ if (select count(*) from net.http_request_queue where id>baseline and url like '%/send/text'
+     and convert_from(body,'UTF8')::jsonb->>'text' like '%Estou consultando as etapas%')<>1 then raise exception 'missing immediate acknowledgement';end if;
  select * into strict a from private.ar_queries where answered is null and kind='stages';
  if private.ar_query_tick()<>'lead' then raise exception 'lead';end if;
  insert into net._http_response(id,status_code,content) select -1941,200,jsonb_build_object('total',1,'leads',jsonb_build_array(jsonb_build_object(
@@ -26,7 +29,10 @@ begin
  update private.ar_queries set requests=array[-1941,-1942] where id=a.id;
  if private.ar_query_tick()<>'sent' then raise exception 'dispatch';end if;
  if not exists(select from private.ar_queries where id=a.id and requests is null and error is null and answered is not null) then raise exception 'cache';end if;
+ if (select count(*) from net.http_request_queue where id>baseline and url like '%/send/text')<>2 then raise exception 'unexpected send count';end if;
  perform private.ar_turn('Quais são as próximas etapas do lead 41074?',null,true,now());
+ if (select count(*) from net.http_request_queue where id>baseline and url like '%/send/text'
+     and convert_from(body,'UTF8')::jsonb->>'text' like '%Estou consultando as etapas%')<>2 then raise exception 'audio acknowledgement';end if;
  if not exists(select from private.ar_queries where answered is null and kind='stages') then raise exception 'audio';end if;
 end $$;
 select true passed;
