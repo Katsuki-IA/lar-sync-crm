@@ -34,7 +34,7 @@ begin
    or a.payload->>case when op='CA' then 'motivoCancelamento' else 'motivoConcluido' end is distinct from 'teste de motivo'))
    then raise exception 'payload %',op;end if;
   if exists(select from private.ar_task_tick()) then raise exception 'repeat';end if;
-  perform private.ar_task_result(a.claim,'{"code":200,"data":{"idtarefa":99001}}');
+  perform private.ar_task_result(a.claim,case when op='C' then '{"code":0}'::jsonb else '{"code":200,"data":{"idtarefa":99001}}'::jsonb end);
   select * into strict a from private.ar_task_tick();
   updated:=case when op='move' then jsonb_set(original,'{data,data}',to_jsonb(dt)) else jsonb_set(original,'{data,situacao}',to_jsonb(op)) end;
   perform private.ar_task_result(a.claim,updated);

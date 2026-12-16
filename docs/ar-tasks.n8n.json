@@ -43,10 +43,43 @@
       }
     },
     {
-      "name": "Consultar ou atualizar tarefa",
+      "name": "Alteração confirmada",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
       "position": [
-        550,
+        500,
         0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.method === 'PATCH' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "id": "a5eaa40c-a332-44c3-a84a-b19e85ec8564"
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "e973c1ff-e26d-4d15-ac0b-946dfae5ab4a"
+    },
+    {
+      "name": "Consultar tarefa",
+      "position": [
+        750,
+        120
       ],
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -57,13 +90,10 @@
       },
       "onError": "continueRegularOutput",
       "parameters": {
-        "method": "={{ $json.method }}",
+        "method": "GET",
         "url": "=https://ar.cvcrm.com.br/api/v4/comercial/leads/41074/tarefas{{ $json.suffix }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
-        "sendBody": "={{ $json.method === 'PATCH' }}",
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.payload) }}",
         "options": {
           "timeout": 25000,
           "redirect": {
@@ -74,7 +104,8 @@
           "response": {
             "response": {
               "neverError": true,
-              "responseFormat": "json"
+              "responseFormat": "json",
+              "fullResponse": true
             }
           }
         }
@@ -82,12 +113,53 @@
       "id": "0c048052-3a10-4365-9604-307f1d7532a2"
     },
     {
+      "name": "Atualizar tarefa",
+      "position": [
+        750,
+        -120
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "CV AR 19 | Bearer temporário"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://ar.cvcrm.com.br/api/v4/comercial/leads/41074/tarefas{{ $json.suffix }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ typeof $json.payload === 'string' ? $json.payload : JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 25000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        },
+        "contentType": "json"
+      },
+      "id": "d03afc57-a433-4a3d-8efa-3cc11053af94"
+    },
+    {
       "id": "7c9b8011-9aea-4e14-9c40-a9e593293ce8",
       "name": "Conferir resultado",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        825,
+        1020,
         0
       ],
       "credentials": {
@@ -100,7 +172,7 @@
         "operation": "executeQuery",
         "query": "select private.ar_task_result($1::uuid,$2::jsonb)",
         "options": {
-          "queryReplacement": "={{ [ $('Buscar operação').first().json.claim, JSON.stringify($json.code === 200 && $json.status === 'success' ? $json : { code: 0 }) ] }}"
+          "queryReplacement": "={{ [ $('Buscar operação').first().json.claim, JSON.stringify($json.statusCode === 200 && $json.body?.status === 'success' ? $json.body : { code: Number($json.statusCode || 0) }) ] }}"
         }
       }
     }
@@ -121,14 +193,43 @@
       "main": [
         [
           {
-            "node": "Consultar ou atualizar tarefa",
+            "node": "Alteração confirmada",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Consultar ou atualizar tarefa": {
+    "Alteração confirmada": {
+      "main": [
+        [
+          {
+            "node": "Atualizar tarefa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consultar tarefa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar tarefa": {
+      "main": [
+        [
+          {
+            "node": "Conferir resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar tarefa": {
       "main": [
         [
           {

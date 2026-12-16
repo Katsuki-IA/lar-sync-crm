@@ -1,6 +1,6 @@
 # Gestão dos retornos de teste da Andrade Ribeiro
 
-Depois de ar-unified.sql, instalar ar-tasks.sql. O estado inicial é desabilitado. A execução exige o piloto privado da empresa 19 ativo. O fluxo usa somente o lead 41074 e retornos com a marca do piloto. Visitas ficam fora do escopo.
+Depois de ar-unified.sql, instalar ar-tasks.sql e ar-tasks-verify.sql. O estado inicial é desabilitado. A execução exige o piloto privado da empresa 19 ativo. O fluxo usa somente o lead 41074 e retornos com a marca do piloto. Visitas ficam fora do escopo. Vincular a mesma credencial de cabeçalho aos dois nós HTTP, de consulta e de atualização.
 
 ## Modos
 
