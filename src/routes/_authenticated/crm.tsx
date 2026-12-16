@@ -71,8 +71,9 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
   const [creating, setCreating] = useState(false);
   const modules = useCompanyModules(companyId);
   const unified = !!(modules.data?.crm && modules.data.atendimento_ia);
-  const [view, setView] = useState("Todos");
+  const [selectedView, setView] = useState<string | null>(null);
   const canCreate = me?.role === "manager" || me?.role === "super_admin";
+  const view = selectedView ?? (canCreate ? "Vendas" : "Todos");
   const query = useQuery({
     queryKey: ["commercial-workspace", companyId, me?.id, unified],
     enabled: !!modules.data && !!me,
@@ -253,8 +254,8 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
         </div>
       </header>
       {unified && (
-        <div className="flex gap-2" aria-label="Filtrar quadro">
-          {["Todos", "Atendimento", "Vendas"].map((v) => (
+        <div className="flex flex-wrap gap-2" aria-label="Filtrar quadro">
+          {["Vendas", "Atendimento IA", "Todos"].map((v) => (
             <button
               key={v}
               aria-pressed={view === v}
@@ -264,7 +265,7 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
               {v}
             </button>
           ))}
-          {view === "Atendimento" && (
+          {view === "Atendimento IA" && (
             <Link className={secondaryClass} to="/kanban">
               Detalhes do atendimento
             </Link>
@@ -292,7 +293,7 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
                   onMove={(contact, stage) => promote.mutate({ contact, stage })}
                 />
               ))}
-            {(!unified || view !== "Atendimento") &&
+            {(!unified || view !== "Atendimento IA") &&
               stages.map((stage) => (
                 <Column
                   key={stage.id}
