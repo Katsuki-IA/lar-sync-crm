@@ -46,6 +46,7 @@ alter table crm_opportunities add column version integer default 0,add column up
 alter table crm_opportunity_events add column from_stage_id bigint;
 create table private.hub_configuration_audit(id_empresa bigint,actor_id uuid,kind text,record_id bigint,before_data jsonb,after_data jsonb);`);
   await db.exec(sql("commercial-settings-candidate.sql"));
+  await db.exec(sql("../supabase/migrations/20261216140000_internal_crm_visit_progress.sql"));
 }, 30000);
 afterAll(async () => await db.close());
 beforeEach(async () => {
@@ -101,6 +102,57 @@ it("desligado não intercepta; ligado cria na etapa mapeada sem duplicar ou reat
     { stage_id: 30, assigned_to: actor },
   ]);
   expect((await query("select * from crm_opportunity_events")).length).toBe(1);
+});
+const visitDispatch = "select public.hub_dispatch_internal_crm(1,1,'visit') r";
+async function setupVisit(stage: number, mapped = true) {
+  await db.exec(`insert into crm_stages(id,id_empresa,module,ativo,nome,id_funnel,ordem) values
+    (11,1,'ia',true,'Visita Agendada',6,3),(33,1,'crm',true,'Agenda',7,3),
+    (34,1,'crm',true,'Proposta',7,4),(35,1,'crm',true,'Encerrado',7,2);
+    update crm_stages set ordem=2 where id=31;`);
+  const dest = {
+    ...mapping,
+    lost: { funnel_id: 7, stage_id: 35 },
+    ...(mapped ? { visit: { funnel_id: 7, stage_id: 33 } } : {}),
+  };
+  await enable(dest);
+  await query("select public.hub_dispatch_internal_crm(1,1)");
+  await query("update crm_opportunities set assigned_to=$1,stage_id=$2", [actor, stage]);
+}
+it.each([30, 31])("visita avança etapa %i uma vez e preserva o responsável", async (stage) => {
+  await setupVisit(stage);
+  await query("update crm_leads set crm_stage_id=11");
+  const first = (await query(visitDispatch))[0].r;
+  expect(first.created).toBe(false);
+  await query(visitDispatch);
+  expect(await query("select id,stage_id,assigned_to,version from crm_opportunities")).toEqual([
+    { id: first.opportunity_id, stage_id: 33, assigned_to: actor, version: 1 },
+  ]);
+  expect(
+    await query(
+      "select from_stage_id,to_stage_id from crm_opportunity_events where kind='stage_changed'",
+    ),
+  ).toEqual([{ from_stage_id: stage, to_stage_id: 33 }]);
+});
+it.each([33, 34, 35])("visita respeita etapa comercial %i", async (stage) => {
+  await setupVisit(stage);
+  await query("update crm_leads set crm_stage_id=11");
+  await query(visitDispatch);
+  expect(await query("select stage_id,version from crm_opportunities")).toEqual([
+    { stage_id: stage, version: 0 },
+  ]);
+});
+it("ignora visita sem confirmação e reenvio por outra regra", async () => {
+  await setupVisit(31);
+  await query(visitDispatch);
+  await query("update crm_leads set crm_stage_id=11");
+  await query("select public.hub_dispatch_internal_crm(1,1,'qualified')");
+  expect((await query("select stage_id from crm_opportunities"))[0].stage_id).toBe(31);
+});
+it("sem destino de visita não move oportunidade existente para a entrada", async () => {
+  await setupVisit(31, false);
+  await query("update crm_leads set crm_stage_id=11");
+  await query(visitDispatch);
+  expect((await query("select stage_id from crm_opportunities"))[0].stage_id).toBe(31);
 });
 it("desativar etapa em uso exige substituta e move dados e regras na mesma transação", async () => {
   await enable();
