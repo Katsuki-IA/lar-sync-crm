@@ -1,6 +1,7 @@
 import { ArPortfolio } from "@/hml/ar-cv";
 import { loadFunnels, moveLead, attendanceStage, readPages } from "@/hml/unified-stages";
 import { useCompanyModules } from "@/hml/modules";
+import { supabase } from "@/integrations/supabase/client";
 import { AttendanceColumn } from "@/components/attendance-column";
 import { OpportunityDetail } from "@/components/opportunity-detail";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -15,7 +16,7 @@ import {
   useDroppable,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { Plus, UserRound, GripVertical } from "lucide-react";
+import { Flame, Plus, UserRound, GripVertical } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -64,6 +65,11 @@ function CommercialPage() {
     </>
   ) : null;
 }
+type SalesContact = Contact & {
+  qualificado: number | null;
+  crm_lead_tags: { crm_tags: { nome: string } | null }[];
+};
+
 function CommercialWorkspace({ companyId }: { companyId: number }) {
   const { data: me } = useCrmUser();
   const qc = useQueryClient();
@@ -89,11 +95,15 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
             .order("id")
             .range(a, b),
         ),
-        readPages<Contact>((a, b) =>
-          db
+        readPages<SalesContact>((a, b) =>
+          supabase
             .from("crm_leads")
-            .select("id,nome,telefone,email,crm_stage_id,crm_assigned_to")
+            .select(
+              "id,nome,telefone,email,crm_stage_id,crm_assigned_to,qualificado,crm_lead_tags(crm_tags!inner(nome))",
+            )
             .eq("id_empresa", companyId)
+            .eq("crm_lead_tags.crm_tags.id_empresa", companyId)
+            .ilike("crm_lead_tags.crm_tags.nome", "Qualificado")
             .order("nome")
             .order("id")
             .range(a, b),
@@ -341,7 +351,7 @@ function Column({
   stage: Stage;
   group?: string;
   opportunities: Opportunity[];
-  contacts: Contact[];
+  contacts: SalesContact[];
   members: Member[];
   disabled: boolean;
 }) {
@@ -384,11 +394,17 @@ function OpportunityCard({
   disabled,
 }: {
   op: Opportunity;
-  contact?: Contact;
+  contact?: SalesContact;
   member?: Member;
   disabled: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: op.id, disabled });
+  const qualified =
+    contact?.qualificado === 1 ||
+    (contact?.qualificado !== 2 &&
+      contact?.crm_lead_tags?.some(
+        ({ crm_tags }) => crm_tags?.nome.trim().toLowerCase() === "qualificado",
+      ));
   return (
     <article
       ref={setNodeRef}
@@ -415,8 +431,17 @@ function OpportunityCard({
         <Link
           to="/crm"
           search={{ oportunidade: op.id }}
-          className="text-left text-sm font-semibold hover:text-primary"
+          className="min-w-0 break-words text-left text-sm font-semibold hover:text-primary"
         >
+          {qualified && (
+            <span role="img" aria-label="Lead qualificado" title="Lead qualificado">
+              <Flame
+                aria-hidden="true"
+                size={17}
+                className="mr-1 inline-block align-text-bottom fill-orange-400 text-orange-600"
+              />
+            </span>
+          )}
           {contact?.nome ?? op.title}
         </Link>
       </div>
