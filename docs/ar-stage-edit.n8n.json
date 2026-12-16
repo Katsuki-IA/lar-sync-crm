@@ -1,0 +1,135 @@
+{
+  "name": "Hub | AR 19 | Etapa confirmada 41074",
+  "nodes": [
+    {
+      "id": "a2a0137b-6a8b-4497-be5a-8c90a04f2c3f",
+      "name": "Verificar pedidos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5fe3008a-f454-42e4-923b-595684ae4fb9",
+      "name": "Buscar operação",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        275,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from private.ar_stage_edit_tick()",
+        "options": {}
+      }
+    },
+    {
+      "name": "Etapa confirmada 41074",
+      "position": [
+        750,
+        -120
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://ar.cvcrm.com.br/api/v4/comercial/leads/41074/situacao",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"idSituacao\":8,\"reativarLead\":false}",
+        "options": {
+          "timeout": 25000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        },
+        "contentType": "json"
+      },
+      "id": "d03afc57-a433-4a3d-8efa-3cc11053af94"
+    },
+    {
+      "id": "7c9b8011-9aea-4e14-9c40-a9e593293ce8",
+      "name": "Conferir resultado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1020,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select private.ar_stage_status($1::uuid,$2::int)",
+        "options": {
+          "queryReplacement": "={{ [ $('Buscar operação').first().json.claim, Number($json.statusCode || 0) ] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Verificar pedidos": {
+      "main": [
+        [
+          {
+            "node": "Buscar operação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar operação": {
+      "main": [
+        [
+          {
+            "node": "Etapa confirmada 41074",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Etapa confirmada 41074": {
+      "main": [
+        [
+          {
+            "node": "Conferir resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
