@@ -90,7 +90,7 @@
           },
           "conditions": [
             {
-              "leftValue": "={{ $json.statusCode === 200 && typeof $json.body?.access_token === 'string' && Number($json.body?.expires_in) >= 3600 }}",
+              "leftValue": "={{ $json.valid }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -138,7 +138,7 @@
           "parameters": [
             {
               "name": "Authorization",
-              "value": "={{ 'Bearer ' + $json.body.access_token }}"
+              "value": "={{ 'Bearer ' + $json.token }}"
             }
           ]
         }
@@ -156,10 +156,23 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "select private.ar_auth_finish($1::uuid,$2::int,$3::text,$4::int) as ok",
+        "query": "select private.ar_auth_report($1::uuid,$2::int,$3::text,$4::int,$5::jsonb) as ok",
         "options": {
-          "queryReplacement": "={{ [ $('Buscar operação').first().json.ticket, Number($json.statusCode || 0), $json.statusCode === 200 && $json.body?.status === 'success' ? $('Login CV').first().json.body.access_token : 'invalid', Number($('Login CV').first().json.body?.expires_in || 0) ] }}"
+          "queryReplacement": "={{ [ $('Buscar operação').first().json.ticket, Number($json.statusCode || 0), $json.statusCode === 200 && $json.body?.status === 'success' && Number($json.body?.code) === 200 && Array.isArray($json.body?.data) ? $('Validar sessão').first().json.token : 'invalid', $('Validar sessão').first().json.ttl, JSON.stringify({ ...$('Validar sessão').first().json.meta, checked: $json.body?.status === 'success', list: Array.isArray($json.body?.data) }) ] }}"
         }
+      }
+    },
+    {
+      "id": "e227fabc-21f2-48dc-8c73-856dc239ec2b",
+      "name": "Validar sessão",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        870,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst body = r.body || {};\nconst data = body.data || {};\nconst key = body.access_token || data.access_token || data.token || body.token || '';\nconst token = typeof key === 'string' ? key : '';\nconst fields = token.split('.');\nlet seconds = 0;\ntry {\n  const payload = JSON.parse(Buffer.from(fields[1], 'base64url').toString('utf8'));\n  seconds = Math.floor(Number(payload.exp) - Date.now() / 1000);\n} catch {}\nconst duration = Number(body.expires_in || data.expires_in);\nconst ttl = Math.min(21600, duration > 0 ? duration : 21600, Number.isFinite(seconds) && seconds > 0 ? seconds : 0);\nconst valid = r.statusCode === 200 && fields.length === 3 && ttl >= 3600;\nreturn [{json:{valid, token:valid ? token : '', ttl, statusCode:r.statusCode || 0,\n  meta:{login:r.statusCode || 0, hasData:!!body.data, hasToken:!!token, jwt:fields.length===3, ttl, valid}}}];"
       }
     }
   ],
@@ -190,7 +203,7 @@
       "main": [
         [
           {
-            "node": "Resposta válida",
+            "node": "Validar sessão",
             "type": "main",
             "index": 0
           }
@@ -220,6 +233,17 @@
         [
           {
             "node": "Conferir resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar sessão": {
+      "main": [
+        [
+          {
+            "node": "Resposta válida",
             "type": "main",
             "index": 0
           }

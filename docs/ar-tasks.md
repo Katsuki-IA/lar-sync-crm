@@ -1,11 +1,11 @@
 # Gestão dos retornos de teste da Andrade Ribeiro
 
-Depois de ar-unified.sql, instalar ar-tasks.sql e ar-tasks-verify.sql. O estado inicial é desabilitado. A execução exige o piloto privado da empresa 19 ativo. O fluxo usa somente o lead 41074 e retornos com a marca do piloto. Visitas ficam fora do escopo. Vincular a mesma credencial de cabeçalho aos dois nós HTTP, de consulta e de atualização.
+Depois de ar-unified.sql, instalar ar-tasks.sql e ar-tasks-verify.sql. O estado inicial é desabilitado. A execução exige o piloto privado da empresa 19 ativo. O fluxo usa somente o lead 41074 e retornos com a marca do piloto. Visitas ficam fora do escopo. Usar a sessão renovável conforme [ar-auth.md](ar-auth.md) nos dois nós HTTP.
 
 ## Modos
 
 - Simulação por seis horas a partir de sampled_at. A coluna sample de private.ar_task_control recebe apenas os campos idlead, idtarefa, nome técnico, data e situacao dos retornos do piloto. Nenhuma credencial deve ser colocada no SQL. Não há escrita nem confirmação.
-- Operação v4 exige vincular a credencial HTTP Header Auth do n8n ao nó do CV (Authorization, Bearer temporário). Desabilitar o histórico de execuções antes de ativar e conferir a configuração publicada. Remover sample e definir enabled_until sem ultrapassar a validade da credencial. Começar com allow_patch falso e conferir a listagem antes de liberar edições.
+- Operação v4 usa o JWT obtido no Vault pelo fluxo da operação. Desabilitar o histórico de execuções antes de ativar e conferir a configuração publicada. Remover sample e definir enabled_until sem ultrapassar a validade da credencial. Começar com allow_patch falso e conferir a listagem antes de liberar edições.
 - Para pausar, desabilitar allow_patch e limpar enabled_until. Conferir operações em curso antes de repetir pedidos.
 
 ## Teste

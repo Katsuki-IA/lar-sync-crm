@@ -48,3 +48,11 @@ create function private.ar_auth_token() returns text language sql stable set sea
  where s.enabled and s.valid_until>now()+interval '1 minute' and ar_review_enabled()
 $$;
 revoke all on function private.ar_auth_token(),private.ar_auth_claim(),private.ar_auth_finish(uuid,int,text,int) from public,anon,authenticated;
+alter table private.ar_cv_session add column if not exists diagnostics jsonb;
+create function private.ar_auth_report(t uuid,code int,bearer text,ttl int,info jsonb)
+returns boolean language plpgsql set search_path=pg_catalog,private as $$
+begin
+ update ar_cv_session set diagnostics=info where lease=t and enabled;
+ return ar_auth_finish(t,code,bearer,ttl);
+end $$;
+revoke all on function private.ar_auth_report(uuid,int,text,int,jsonb) from public,anon,authenticated;
