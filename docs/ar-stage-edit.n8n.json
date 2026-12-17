@@ -32,7 +32,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "select * from private.ar_stage_edit_tick()",
+        "query": "select op.*,private.ar_auth_token() as jwt from private.ar_stage_edit_tick() op where case when exists(select from private.ar_review where origin='stage' and expires>now() and phase<>'confirm') then private.ar_auth_token() is not null else false end",
         "options": {}
       }
     },
@@ -48,8 +48,7 @@
       "parameters": {
         "method": "PATCH",
         "url": "https://ar.cvcrm.com.br/api/v4/comercial/leads/41074/situacao",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
+        "authentication": "none",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "{\"idSituacao\":8,\"reativarLead\":false}",
@@ -68,7 +67,16 @@
             }
           }
         },
-        "contentType": "json"
+        "contentType": "json",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.jwt }}"
+            }
+          ]
+        }
       },
       "id": "d03afc57-a433-4a3d-8efa-3cc11053af94"
     },

@@ -38,7 +38,7 @@
       },
       "parameters": {
         "operation": "executeQuery",
-        "query": "select * from private.ar_task_tick()",
+        "query": "select op.*,private.ar_auth_token() as jwt from private.ar_task_tick() op where case when exists(select from private.ar_review where origin='task' and expires>now() and phase<>'confirm') then private.ar_auth_token() is not null else false end",
         "options": {}
       }
     },
@@ -83,17 +83,11 @@
       ],
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "credentials": {
-        "httpHeaderAuth": {
-          "name": "CV AR 19 | Bearer temporário"
-        }
-      },
       "onError": "continueRegularOutput",
       "parameters": {
         "method": "GET",
         "url": "=https://ar.cvcrm.com.br/api/v4/comercial/leads/41074/tarefas{{ $json.suffix }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
+        "authentication": "none",
         "options": {
           "timeout": 25000,
           "redirect": {
@@ -108,6 +102,15 @@
               "fullResponse": true
             }
           }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.jwt }}"
+            }
+          ]
         }
       },
       "id": "0c048052-3a10-4365-9604-307f1d7532a2"
@@ -120,17 +123,11 @@
       ],
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "credentials": {
-        "httpHeaderAuth": {
-          "name": "CV AR 19 | Bearer temporário"
-        }
-      },
       "onError": "continueRegularOutput",
       "parameters": {
         "method": "PATCH",
         "url": "=https://ar.cvcrm.com.br/api/v4/comercial/leads/41074/tarefas{{ $json.suffix }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
+        "authentication": "none",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ typeof $json.payload === 'string' ? $json.payload : JSON.stringify($json.payload) }}",
@@ -149,7 +146,16 @@
             }
           }
         },
-        "contentType": "json"
+        "contentType": "json",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.jwt }}"
+            }
+          ]
+        }
       },
       "id": "d03afc57-a433-4a3d-8efa-3cc11053af94"
     },

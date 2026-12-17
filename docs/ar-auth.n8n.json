@@ -1,0 +1,237 @@
+{
+  "name": "Hub | AR 19 | Renovar acesso CV v4",
+  "nodes": [
+    {
+      "id": "a2a0137b-6a8b-4497-be5a-8c90a04f2c3f",
+      "name": "Verificar pedidos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5fe3008a-f454-42e4-923b-595684ae4fb9",
+      "name": "Buscar operação",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        275,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from private.ar_auth_claim()",
+        "options": {}
+      }
+    },
+    {
+      "name": "Login CV",
+      "position": [
+        750,
+        -120
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "https://ar.cvcrm.com.br/api/v3/auth/token",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"painel\":\"gestor\"}",
+        "options": {
+          "timeout": 25000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        },
+        "contentType": "json"
+      },
+      "id": "d03afc57-a433-4a3d-8efa-3cc11053af94"
+    },
+    {
+      "name": "Resposta válida",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.statusCode === 200 && typeof $json.body?.access_token === 'string' && Number($json.body?.expires_in) >= 3600 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "id": "a5eaa40c-a332-44c3-a84a-b19e85ec8564"
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "e973c1ff-e26d-4d15-ac0b-946dfae5ab4a"
+    },
+    {
+      "name": "Conferir leitura v4",
+      "position": [
+        750,
+        120
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "https://ar.cvcrm.com.br/api/v4/comercial/leads/41074/tarefas?limitePagina=1",
+        "authentication": "none",
+        "options": {
+          "timeout": 25000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.body.access_token }}"
+            }
+          ]
+        }
+      },
+      "id": "0c048052-3a10-4365-9604-307f1d7532a2"
+    },
+    {
+      "id": "7c9b8011-9aea-4e14-9c40-a9e593293ce8",
+      "name": "Conferir resultado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1020,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select private.ar_auth_finish($1::uuid,$2::int,$3::text,$4::int) as ok",
+        "options": {
+          "queryReplacement": "={{ [ $('Buscar operação').first().json.ticket, Number($json.statusCode || 0), $json.statusCode === 200 && $json.body?.status === 'success' ? $('Login CV').first().json.body.access_token : 'invalid', Number($('Login CV').first().json.body?.expires_in || 0) ] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Verificar pedidos": {
+      "main": [
+        [
+          {
+            "node": "Buscar operação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar operação": {
+      "main": [
+        [
+          {
+            "node": "Login CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login CV": {
+      "main": [
+        [
+          {
+            "node": "Resposta válida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resposta válida": {
+      "main": [
+        [
+          {
+            "node": "Conferir leitura v4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Conferir resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir leitura v4": {
+      "main": [
+        [
+          {
+            "node": "Conferir resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
