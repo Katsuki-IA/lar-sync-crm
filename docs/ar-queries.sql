@@ -121,11 +121,11 @@ Envie *MAIS* para continuar uma lista ou *MENU* para ver estas opções. Consult
  chr(10)||chr(10) order by pos) filter(where pos between pg*10+1 and pg*10+10) items from filtered
  )
  select head||case when k='metrics' then (select concat_ws(chr(10),'*Desempenho da carteira · '||to_char(localnow,'DD/MM')||'*',
- '📥 Ativos — '||count(*),'✅ Registro até 7 dias — '||count(*) filter(where days between 0 and 7),
- '🟡 De 8 a 30 dias — '||count(*) filter(where days between 8 and 30),
- '🔴 Mais de 30 dias — '||count(*) filter(where days>30),
- '⚪ Sem data válida — '||count(*) filter(where days is null),
- 'Etapas atuais', (select string_agg(s||' — '||num,chr(10) order by num desc,s) from
+ '📥 Ativos: '||count(*),'✅ Registro até 7 dias: '||count(*) filter(where days between 0 and 7),
+ '🟡 De 8 a 30 dias: '||count(*) filter(where days between 8 and 30),
+ '🔴 Mais de 30 dias: '||count(*) filter(where days>30),
+ '⚪ Sem data válida: '||count(*) filter(where days is null),
+ 'Etapas atuais', (select string_agg(s||': '||num,chr(10) order by num desc,s) from
  (select stage_label s,count(*) num from summary group by 1) h),
  'Os registros incluem anotações. Envie MENU para consultar os leads.') from summary)
  else concat_ws(chr(10),'*'||title||'* · '||n||' lead(s)',

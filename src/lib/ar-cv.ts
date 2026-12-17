@@ -67,14 +67,14 @@ export function preview(rows: Row[], day: string, broker?: number) {
       "! Aqui é a Secretária com o resumo " +
       (broker === undefined ? "da sua equipe." : "da sua carteira."),
     "",
-    "📥 Carteira ativa — " + t.active,
-    "✅ Registro até 7 dias — " + t.recent,
-    "🟡 De 8 a 30 dias — " + t.overdue,
-    "🔴 Mais de 30 dias — " + t.critical,
-    "⚪ Sem data válida — " + t.unknown,
+    "📥 Carteira ativa: " + t.active,
+    "✅ Registro até 7 dias: " + t.recent,
+    "🟡 De 8 a 30 dias: " + t.overdue,
+    "🔴 Mais de 30 dias: " + t.critical,
+    "⚪ Sem data válida: " + t.unknown,
   ];
   if (t.active)
-    lines.push("", "*Etapas atuais*", ...[...t.stages].map(([name, n]) => name + " — " + n));
+    lines.push("", "*Etapas atuais*", ...[...t.stages].map(([name, n]) => name + ": " + n));
   if (broker === undefined)
     lines.push(
       "",
@@ -86,7 +86,7 @@ export function preview(rows: Row[], day: string, broker?: number) {
           (s.critical ? "🔴" : s.overdue || s.unknown ? "🟡" : s.active ? "🟢" : "⚪") +
           " " +
           own[0].label +
-          " — " +
+          ": " +
           s.active +
           " ativos · " +
           s.recent +
@@ -102,7 +102,7 @@ export function preview(rows: Row[], day: string, broker?: number) {
     );
   lines.push(
     "",
-    "Fora da carteira ativa — " +
+    "Fora da carteira ativa: " +
       t.sold +
       " em Venda realizada e " +
       t.discarded +
@@ -111,7 +111,7 @@ export function preview(rows: Row[], day: string, broker?: number) {
   if (t.critical) {
     lines.push(
       "",
-      "🎯 Prioridade de hoje — revisar " +
+      "🎯 Prioridade de hoje: revisar " +
         t.critical +
         (t.critical === 1 ? " caso" : " casos") +
         " com mais de 30 dias sem registro.",

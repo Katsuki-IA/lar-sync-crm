@@ -58,12 +58,12 @@ with base as (
 )
 select concat_ws(chr(10),'🧪 *TESTE | Andrade Ribeiro · Priscila*',
  'Central de Vendas AR · '||to_char(localnow,'DD/MM/YYYY HH24:MI')||' (Brasília)','',
- '📥 Carteira ativa — '||n,
- '🆕 Aguardando registro de atendimento — '||pending,
- '📅 Retornos e outras tarefas de hoje — '||(select count(*) from tasks where dt::date=localnow::date and kind='Tarefa'),
- '🏠 Visitas de hoje — '||(select count(*) from tasks where dt::date=localnow::date and kind='Visita'),'',
- '✅ Registro até 7 dias — '||recent,'🟡 De 8 a 30 dias — '||stale,'🔴 Mais de 30 dias — '||critical,
- '⚪ Sem data válida — '||missing,'',
+ '📥 Carteira ativa: '||n,
+ '🆕 Aguardando registro de atendimento: '||pending,
+ '📅 Retornos e outras tarefas de hoje: '||(select count(*) from tasks where dt::date=localnow::date and kind='Tarefa'),
+ '🏠 Visitas de hoje: '||(select count(*) from tasks where dt::date=localnow::date and kind='Visita'),'',
+ '✅ Registro até 7 dias: '||recent,'🟡 De 8 a 30 dias: '||stale,'🔴 Mais de 30 dias: '||critical,
+ '⚪ Sem data válida: '||missing,'',
  case when body is null then 'Sem prioridades para hoje.' else '🎯 *Prioridades de hoje · '||cardinality(ids)||' de '||(select count(*) from priorities)||'*' end,
  body,'','O prazo considera o último registro no CV, inclusive anotações. A lista alterna os casos antigos a cada dia.'),
  coalesce(ids,'{}'::bigint[]),n from report cross join lines

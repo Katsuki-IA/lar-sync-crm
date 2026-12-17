@@ -11,8 +11,8 @@ begin
  into a from generate_series(1,16) g;
  select * into rep from private.ar_daily_summary(a,d+time '08:15');
  if rep.active<>13 or cardinality(rep.highlights)<>10 or rep.highlights[1]<>1 or rep.highlights[2]<>13
- or rep.msg not like '%Visitas de hoje — 1%' or rep.msg not like '%tarefas de hoje — 0%'
- or rep.msg not like '%8 a 30 dias — 2%' or rep.msg not like '%Registro até 7 dias — 1%'
+ or rep.msg not like '%Visitas de hoje: 1%' or rep.msg not like '%tarefas de hoje: 0%'
+ or rep.msg not like '%8 a 30 dias: 2%' or rep.msg not like '%Registro até 7 dias: 1%'
  or rep.msg like '%Cliente 16%' then raise exception 'priorities';end if;
  prev:=rep.highlights;
  insert into private.ar_daily_run(day,requests,http,highlights) values(d-1,'{}',200,prev)

@@ -15,6 +15,23 @@ const a: Row = {
   unknown: 0,
 };
 const b = { ...a, broker: 24, label: "Cláudio", critical: 0, recent: 1 };
+it("usa dois-pontos nos indicadores, nas etapas e na prioridade do resumo diário", () => {
+  const rows = [
+    { ...a, total: 58, recent: 58, critical: 0, stage_name: "Em Atendimento" },
+    { ...a, stage: 9, total: 2, recent: 2, critical: 0, stage_name: "Visita Agendada" },
+    { ...a, stage: 12, total: 42, recent: 4, overdue: 38, critical: 0, stage_name: "Follow-Up 15 Dias" },
+    { ...a, stage: 17, total: 2, critical: 2, stage_name: "Leads Vencidos do Corretor" },
+    { ...a, stage: 6, total: 2 },
+    { ...a, stage: 3, total: 858 },
+  ];
+  const text = preview(rows, "09/12/2026", 222);
+  expect(text).not.toContain("—");
+  expect(text).toContain("Carteira ativa: 104");
+  expect(text).toContain("Registro até 7 dias: 64");
+  expect(text).toContain("Follow-Up 15 Dias: 42");
+  expect(text).toContain("Fora da carteira ativa: 2 em Venda realizada e 858 em Descartado.");
+  expect(text).toContain("Prioridade de hoje: revisar 2 casos");
+});
 it("lista apenas os casos ativos do corretor acima de 30 dias, do mais antigo ao mais recente", () => {
   const date = "01/10/2026";
   const rows = [
@@ -49,11 +66,11 @@ it("separa vendas e descartes dos prazos", () =>
 it("separa as duas funções da gestora", () => {
   expect(preview([a, b], "hoje")).toContain("Cláudio");
   expect(preview([a, b], "hoje", 222)).not.toContain("Cláudio");
-  expect(preview([a, b], "hoje", 222)).toContain("ativa — 1");
+  expect(preview([a, b], "hoje", 222)).toContain("ativa: 1");
 });
 it("recusa consolidar equipes diferentes", () =>
   expect(preview([a, { ...b, manager_id: 313 }], "hoje")).toBe(""));
 it("mantém corretor sem carteira", () =>
   expect(preview([{ ...a, total: 0, critical: 0, stage: null }], "hoje")).toContain(
-    "⚪ Liliane — 0 ativos",
+    "⚪ Liliane: 0 ativos",
   ));
