@@ -6,7 +6,7 @@ begin
  select destination into strict dest from private.ar_pilot;
  delete from private.ar_review where singleton;
  insert into net._http_response(id,status_code,content) select -1951,200,jsonb_build_object('total',1,'leads',jsonb_build_array(jsonb_build_object(
- 'idlead',41074,'nome','TESTE SECRETÁRIA KATSUKI','email',cv_crm_email,'telefone','+'||dest,'gestor','{"id":117}'::jsonb,'situacao','{"id":9,"nome":"Visita Agendada"}'::jsonb)))::text
+ 'idlead',41074,'nome','TESTE SECRETÁRIA KATSUKI','email',cv_crm_email,'telefone','+'||(select lead_phone from private.ar_pilot),'gestor','{"id":117}'::jsonb,'situacao','{"id":9,"nome":"Visita Agendada"}'::jsonb)))::text
  from public.credentials where id_empresa=19;
  insert into net._http_response(id,status_code,content) values(-1952,200,'[{"idsituacao":9,"nome":"Visita Agendada","disponivel":false},{"idsituacao":8,"nome":"Visita Realizada","disponivel":true}]');
  foreach c in array array[403,200] loop

@@ -26,7 +26,7 @@ begin
  if not exists(select from private.ar_dialog where phase='read' and request_id=rid) then raise exception 'duplicate confirmation';end if;
 insert into net._http_response(id,status_code,content) values(-4107401,200,jsonb_build_object('total',1,'leads',jsonb_build_array(jsonb_build_object(
  'nome','TESTE SECRETÁRIA KATSUKI','idlead',41074,'gestor','{"id":117}'::jsonb,'situacao','{"id":1}'::jsonb,
- 'telefone','+'||(select destination from private.ar_pilot),'email',(select cv_crm_email from public.credentials where id_empresa=19))))::text);
+ 'telefone','+'||(select lead_phone from private.ar_pilot),'email',(select cv_crm_email from public.credentials where id_empresa=19))))::text);
  update private.ar_dialog set request_id=-4107401 where singleton = true;
  perform private.ar_dialog_tick();
  if not exists(select from private.ar_dialog d join net.http_request_queue h on h.id=d.request_id

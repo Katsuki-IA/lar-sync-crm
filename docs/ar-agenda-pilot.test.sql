@@ -3,7 +3,7 @@ begin;
 do $$
 declare l jsonb; tok uuid; t timestamp:='2030-05-01 08:30'; count_before int;
 begin
- select jsonb_build_object('idlead',41074,'nome','TESTE SECRETÁRIA KATSUKI','telefone','+'||destination,
+ select jsonb_build_object('idlead',41074,'nome','TESTE SECRETÁRIA KATSUKI','telefone','+'||lead_phone,
  'email',cv_crm_email,'gestor','{"id":117}'::jsonb,'situacao','{"id":1}'::jsonb,'tarefa',
  '[{"id":1,"nome":"[Teste AR 00000000-0000-0000-0000-000000000001] Retorno","data":"2030-05-01 15:00:00"},
  {"id":2,"nome":"Visita. Lead #41074, TESTE","data":"2030-05-01 17:00:00"},

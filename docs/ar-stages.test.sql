@@ -21,7 +21,7 @@ begin
  select * into strict a from private.ar_queries where answered is null and kind='stages';
  if private.ar_query_tick()<>'lead' then raise exception 'lead';end if;
  insert into net._http_response(id,status_code,content) select -1941,200,jsonb_build_object('total',1,'leads',jsonb_build_array(jsonb_build_object(
- 'idlead',41074,'nome','TESTE SECRETÁRIA KATSUKI','email',cv_crm_email,'telefone','+'||destination,'gestor','{"id":117}'::jsonb,'situacao','{"id":9}'::jsonb)))::text
+ 'idlead',41074,'nome','TESTE SECRETÁRIA KATSUKI','email',cv_crm_email,'telefone','+'||lead_phone,'gestor','{"id":117}'::jsonb,'situacao','{"id":9}'::jsonb)))::text
  from private.ar_pilot,public.credentials where id_empresa=19;
  update private.ar_queries set requests=array[-1941] where id=a.id;
  if private.ar_query_tick()<>'workflow' then raise exception 'scope';end if;
