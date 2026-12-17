@@ -27,10 +27,11 @@ it("usa dois-pontos nos indicadores, nas etapas e na prioridade do resumo diári
   const text = preview(rows, "09/12/2026", 222);
   expect(text).not.toContain("—");
   expect(text).toContain("Carteira ativa: 104");
-  expect(text).toContain("Registro até 7 dias: 64");
+  expect(text).toContain("Registro há até 7 dias: 64");
+  expect(text).not.toMatch(/[📥✅🟡🔴⚪💬]/u);
   expect(text).toContain("Follow-Up 15 Dias: 42");
-  expect(text).toContain("Fora da carteira ativa: 2 em Venda realizada e 858 em Descartado.");
-  expect(text).toContain("Prioridade de hoje: revisar 2 casos");
+  expect(text).toContain("Fora da carteira ativa, 2 em Venda realizada e 858 em Descartado.");
+  expect(text).toContain("Prioridade de hoje: revisar os 2 casos");
 });
 it("lista apenas os casos ativos do corretor acima de 30 dias, do mais antigo ao mais recente", () => {
   const date = "01/10/2026";
@@ -47,7 +48,8 @@ it("lista apenas os casos ativos do corretor acima de 30 dias, do mais antigo ao
     { ...b, priorities: [{ id: 105, phone: "41999992222", days: 62, date }] },
   ];
   const text = preview(rows, "hoje", 222);
-  expect(text).toContain("Registro até 7 dias");
+  expect(text).toContain("Registro há até 7 dias");
+  expect(text).not.toContain("O prazo considera");
   expect(text.match(/Lead #\d+/g)).toEqual(["Lead #103", "Lead #101"]);
   expect(text.match(/https:\/\/wa\.me\/\d+/g)).toEqual(["https://wa.me/5541999991234"]);
   expect(text).toContain("Telefone indisponível");

@@ -1,7 +1,7 @@
 function whatsapp(phone?: string | null) {
   const value = (phone ?? "").replace(/[\s().-]/g, "");
   const match = /^(?:\+?55)?([1-9][1-9](?:9\d{8}|[2-5]\d{7}))$/.exec(value);
-  return match ? "💬 https://wa.me/55" + match[1] : "Telefone indisponível ou inválido no CV.";
+  return match ? "https://wa.me/55" + match[1] : "Telefone indisponível ou inválido no CV.";
 }
 export type Row = {
   priorities?: { id: number; days: number; date: string; phone?: string | null }[];
@@ -67,11 +67,11 @@ export function preview(rows: Row[], day: string, broker?: number) {
       "! Aqui é a Secretária com o resumo " +
       (broker === undefined ? "da sua equipe." : "da sua carteira."),
     "",
-    "📥 Carteira ativa: " + t.active,
-    "✅ Registro até 7 dias: " + t.recent,
-    "🟡 De 8 a 30 dias: " + t.overdue,
-    "🔴 Mais de 30 dias: " + t.critical,
-    "⚪ Sem data válida: " + t.unknown,
+    "Carteira ativa: " + t.active,
+    "Registro há até 7 dias: " + t.recent,
+    "De 8 a 30 dias: " + t.overdue,
+    "Mais de 30 dias: " + t.critical,
+    "Sem data válida: " + t.unknown,
   ];
   if (t.active)
     lines.push("", "*Etapas atuais*", ...[...t.stages].map(([name, n]) => name + ": " + n));
@@ -102,7 +102,7 @@ export function preview(rows: Row[], day: string, broker?: number) {
     );
   lines.push(
     "",
-    "Fora da carteira ativa: " +
+    "Fora da carteira ativa, " +
       t.sold +
       " em Venda realizada e " +
       t.discarded +
@@ -112,8 +112,7 @@ export function preview(rows: Row[], day: string, broker?: number) {
     lines.push(
       "",
       "🎯 Prioridade de hoje: revisar " +
-        t.critical +
-        (t.critical === 1 ? " caso" : " casos") +
+        (t.critical === 1 ? "o único caso" : "os " + t.critical + " casos") +
         " com mais de 30 dias sem registro.",
     );
     if (broker !== undefined) {
@@ -132,11 +131,6 @@ export function preview(rows: Row[], day: string, broker?: number) {
           );
       } else lines.push("Lista indisponível nesta leitura. Consulte a carteira no CV.");
     }
-  } else if (t.unknown || t.overdue)
-    lines.push("", "🎯 Confira os casos sem registro recente e programe os retornos.");
-  lines.push(
-    "",
-    "O prazo considera o último registro no CV, inclusive anotações. As vendas refletem a etapa atual, sem filtro de mês.",
-  );
+  } else lines.push("", "🎯 Nenhum caso com mais de 30 dias sem registro.");
   return lines.join("\n");
 }
