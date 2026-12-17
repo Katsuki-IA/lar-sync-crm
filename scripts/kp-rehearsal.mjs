@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 export function install(w,source,phone){
- if(!/^55419\d{8}$/.test(phone))throw Error('Invalid tester');
+ if(!/^55(31|41)9\d{8}$/.test(phone))throw Error('Invalid tester');
  const find=name=>w.nodes.find(n=>n.name===name);
  const old=w.connections.Normaliza;
  if(old.main[0][0].node!=='dedupe_key1'||find('Teste autorizado?'))throw Error('Unexpected route');
