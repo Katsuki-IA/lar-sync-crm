@@ -1,0 +1,245 @@
+{
+  "name": "Hub | AR 19 | Tarefas CV v4 · teste 41136 · Gabriela",
+  "nodes": [
+    {
+      "id": "a2a0137b-6a8b-4497-be5a-8c90a04f2c3f",
+      "name": "Verificar pedidos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5fe3008a-f454-42e4-923b-595684ae4fb9",
+      "name": "Buscar operação",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        275,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select op.*,private.ar_auth_token() as jwt from ar317.ar_task_tick() op where case when exists(select from ar317.ar_review where origin='task' and expires>now() and phase<>'confirm') then private.ar_auth_token() is not null else false end",
+        "options": {}
+      }
+    },
+    {
+      "name": "Alteração confirmada",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.method === 'PATCH' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "id": "a5eaa40c-a332-44c3-a84a-b19e85ec8564"
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "e973c1ff-e26d-4d15-ac0b-946dfae5ab4a"
+    },
+    {
+      "name": "Consultar tarefa",
+      "position": [
+        750,
+        120
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://ar.cvcrm.com.br/api/v4/comercial/leads/41136/tarefas{{ $json.suffix }}",
+        "authentication": "none",
+        "options": {
+          "timeout": 25000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.jwt }}"
+            }
+          ]
+        }
+      },
+      "id": "0c048052-3a10-4365-9604-307f1d7532a2"
+    },
+    {
+      "name": "Atualizar tarefa",
+      "position": [
+        750,
+        -120
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://ar.cvcrm.com.br/api/v4/comercial/leads/41136/tarefas{{ $json.suffix }}",
+        "authentication": "none",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ typeof $json.payload === 'string' ? $json.payload : JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 25000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        },
+        "contentType": "json",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $json.jwt }}"
+            }
+          ]
+        }
+      },
+      "id": "d03afc57-a433-4a3d-8efa-3cc11053af94"
+    },
+    {
+      "id": "7c9b8011-9aea-4e14-9c40-a9e593293ce8",
+      "name": "Conferir resultado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1020,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select ar317.ar_task_result($1::uuid,$2::jsonb)",
+        "options": {
+          "queryReplacement": "={{ [ $('Buscar operação').first().json.claim, JSON.stringify($json.statusCode === 200 && $json.body?.status === 'success' ? $json.body : { code: Number($json.statusCode || 0) }) ] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Verificar pedidos": {
+      "main": [
+        [
+          {
+            "node": "Buscar operação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar operação": {
+      "main": [
+        [
+          {
+            "node": "Alteração confirmada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alteração confirmada": {
+      "main": [
+        [
+          {
+            "node": "Atualizar tarefa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consultar tarefa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar tarefa": {
+      "main": [
+        [
+          {
+            "node": "Conferir resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar tarefa": {
+      "main": [
+        [
+          {
+            "node": "Conferir resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
