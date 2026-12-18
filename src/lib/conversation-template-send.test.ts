@@ -15,7 +15,7 @@ function setup(options: { company?: number; assigned?: string; open?: boolean; t
     wa_identity_id: null,
   };
   const rows: Record<string, unknown> = {
-    crm_users: { id: "agent", id_empresa: 1, role: "agent" },
+    crm_users: { id: "agent", id_empresa: options.company ?? 1, role: "agent" },
     lead,
     credentials: {
       whatsapp_business_id: "business-phone",
@@ -118,6 +118,20 @@ function setup(options: { company?: number; assigned?: string; open?: boolean; t
 }
 
 describe("envio de template na conversa", () => {
+  it("mostra o nome de atendimento da Nature e envia o nome registrado na Meta", async () => {
+    const { request } = setup({ company: 34, templateName: "reativacao_visita" });
+    const list = await request({ action: "list_templates" });
+    expect((await list.json()).templates).toMatchObject([{ name: "at_reativacao_visita" }]);
+    const sent = await request({
+      action: "send_template", templateName: "at_reativacao_visita",
+      templateLanguage: "pt_BR", templateValues: {},
+    });
+    expect(sent.status, await sent.clone().text()).toBe(200);
+  });
+  it("não oferece o alias da Nature em outras empresas", async () => {
+    const { request } = setup({ company: 33, templateName: "reativacao_visita" });
+    expect((await (await request({ action: "list_templates" })).json()).templates).toEqual([]);
+  });
   it("lista apenas modelos aprovados para assumir a conversa", async () => {
     const { request, writes, admin } = setup();
     const response = await request({ action: "list_templates" });

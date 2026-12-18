@@ -395,6 +395,8 @@ Deno.serve(async (req) => {
           "A conta WhatsApp desta empresa não possui WABA configurada para consultar modelos",
         );
       const templates: ConversationTemplate[] = [];
+      // Nature uses an attendance alias in the HUB. Meta requires the registered name.
+      const natureVisits: ConversationTemplate[] = [];
       let after: string | undefined;
       do {
         const url = new URL(
@@ -412,8 +414,20 @@ Deno.serve(async (req) => {
         if (!response.ok || result.error)
           throw new Error(result.error?.message ?? "Falha ao consultar modelos na Meta");
         templates.push(...(result.data ?? []).filter((template) => isAttendanceTemplate(template, lead.id_empresa)));
+        if (lead.id_empresa === 34) {
+          natureVisits.push(...(result.data ?? []).filter(
+            (t) => t.status === "APPROVED" && t.name === "reativacao_visita",
+          ));
+        }
         after = result.paging?.next ? result.paging.cursors?.after : undefined;
       } while (after);
+      const originals = new Map<ConversationTemplate, ConversationTemplate>();
+      for (const original of natureVisits) {
+        const alias = { ...original, name: "at_reativacao_visita" };
+        if (templates.some((t) => t.name === alias.name && t.language === alias.language)) continue;
+        originals.set(alias, original);
+        templates.push(alias);
+      }
       templates.sort(
         (a, b) =>
           a.name.localeCompare(b.name, undefined, { numeric: true }) ||
@@ -437,6 +451,7 @@ Deno.serve(async (req) => {
         !Array.isArray(input.templateValues)
           ? (input.templateValues as Record<string, unknown>)
           : {};
+      selectedTemplate = originals.get(selectedTemplate) ?? selectedTemplate;
       templateComponents = buildTemplateComponents(selectedTemplate, values);
       text =
         templatePreview(selectedTemplate, values as Record<string, string>) ||
