@@ -83,8 +83,6 @@ export function preview(rows: Row[], day: string, broker?: number) {
         const own = selected.filter((r) => r.broker === id),
           s = totals(own);
         return (
-          (s.critical ? "🔴" : s.overdue || s.unknown ? "🟡" : s.active ? "🟢" : "⚪") +
-          " " +
           own[0].label +
           ": " +
           s.active +
@@ -111,7 +109,7 @@ export function preview(rows: Row[], day: string, broker?: number) {
   if (t.critical) {
     lines.push(
       "",
-      "🎯 Prioridade de hoje: revisar " +
+      "Prioridade de hoje: revisar " +
         (t.critical === 1 ? "o único caso" : "os " + t.critical + " casos") +
         " com mais de 30 dias sem registro.",
     );
@@ -131,6 +129,6 @@ export function preview(rows: Row[], day: string, broker?: number) {
           );
       } else lines.push("Lista indisponível nesta leitura. Consulte a carteira no CV.");
     }
-  } else lines.push("", "🎯 Nenhum caso com mais de 30 dias sem registro.");
+  } else lines.push("", "Nenhum caso com mais de 30 dias sem registro.");
   return lines.join("\n");
 }

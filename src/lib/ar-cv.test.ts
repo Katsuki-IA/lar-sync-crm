@@ -74,5 +74,5 @@ it("recusa consolidar equipes diferentes", () =>
   expect(preview([a, { ...b, manager_id: 313 }], "hoje")).toBe(""));
 it("mantém corretor sem carteira", () =>
   expect(preview([{ ...a, total: 0, critical: 0, stage: null }], "hoje")).toContain(
-    "⚪ Liliane: 0 ativos",
+    "Liliane: 0 ativos",
   ));
