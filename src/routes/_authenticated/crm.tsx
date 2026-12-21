@@ -1,12 +1,12 @@
 import { ArPortfolio } from "@/hml/ar-cv";
-import { loadFunnels, moveLead, attendanceStage, readPages } from "@/hml/unified-stages";
+import { loadFunnels, moveLead, attendanceStage } from "@/hml/unified-stages";
 import { useCompanyModules } from "@/hml/modules";
-import { supabase } from "@/integrations/supabase/client";
+import { availableContacts, loadStagePage, pageSize, type BoardCard } from "@/hml/commercial-board";
 import { AttendanceColumn } from "@/components/attendance-column";
 import { OpportunityDetail } from "@/components/opportunity-detail";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
   PointerSensor,
@@ -65,10 +65,6 @@ function CommercialPage() {
     </>
   ) : null;
 }
-type SalesContact = Contact & {
-  qualificado: number | null;
-  crm_lead_tags: { crm_tags: { nome: string } | null }[];
-};
 
 function CommercialWorkspace({ companyId }: { companyId: number }) {
   const { data: me } = useCrmUser();
@@ -84,30 +80,8 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
     queryKey: ["commercial-workspace", companyId, me?.id, unified],
     enabled: !!modules.data && !!me,
     queryFn: async () => {
-      const [catalog, allOps, allContacts, users] = await Promise.all([
+      const [catalog, users] = await Promise.all([
         loadFunnels(companyId, unified),
-        readPages<Opportunity>((a, b) =>
-          db
-            .from("crm_opportunities")
-            .select("*")
-            .eq("id_empresa", companyId)
-            .order("created_at", { ascending: false })
-            .order("id")
-            .range(a, b),
-        ),
-        readPages<SalesContact>((a, b) =>
-          supabase
-            .from("crm_leads")
-            .select(
-              "id,nome,telefone,email,crm_stage_id,crm_assigned_to,qualificado,crm_lead_tags(crm_tags!inner(nome))",
-            )
-            .eq("id_empresa", companyId)
-            .eq("crm_lead_tags.crm_tags.id_empresa", companyId)
-            .ilike("crm_lead_tags.crm_tags.nome", "Qualificado")
-            .order("nome")
-            .order("id")
-            .range(a, b),
-        ),
         db
           .from("crm_users")
           .select("id,nome,role,active")
@@ -118,8 +92,6 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
       if (users.error) throw users.error;
       return {
         ...catalog,
-        opportunities: allOps,
-        contacts: allContacts,
         members: users.data as Member[],
       };
     },
@@ -128,11 +100,21 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
   const activeFunnel =
     funnels.find((f) => f.id === funnelId) ?? funnels.find((f) => f.is_default) ?? funnels[0];
   const iaFunnels = query.data?.funnels.filter((f) => f.module === "ia") ?? [];
-  const linked = new Set(query.data?.opportunities.map((o) => o.lead_id));
-  const attendance =
-    query.data?.contacts.filter(
-      (c) => !linked.has(c.id) && (me?.role !== "agent" || c.crm_assigned_to === me.id),
-    ) ?? [];
+  const showAttendance = unified && view !== "Vendas";
+  const showSales = !unified || view !== "Atendimento IA";
+  const inbox = useQuery({
+    queryKey: ["commercial-workspace", companyId, me?.id, "attendance", me?.role],
+    enabled: showAttendance && !!me,
+    queryFn: () =>
+      availableContacts(db, companyId, undefined, me?.role === "agent" ? me.id : undefined),
+  });
+  const choices = useQuery({
+    queryKey: ["commercial-workspace", companyId, me?.id, "choices", activeFunnel?.id],
+    enabled: creating && canCreate && !!activeFunnel,
+    queryFn: () => availableContacts(db, companyId, activeFunnel!.id),
+    gcTime: 0,
+  });
+  const attendance = showAttendance ? (inbox.data ?? []) : [];
   const iaStages =
     query.data?.stages.filter((s) => iaFunnels.some((f) => f.id === s.id_funnel)) ?? [];
   const leadTargets =
@@ -179,8 +161,28 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
     onSettled: () => qc.invalidateQueries(),
   });
   const stages = query.data?.stages.filter((s) => s.id_funnel === activeFunnel?.id) ?? [];
-  const opportunities =
-    query.data?.opportunities.filter((o) => o.funnel_id === activeFunnel?.id) ?? [];
+  const [pages, setPages] = useState<Record<number, number>>({});
+  const columns = useQueries({
+    queries: (showSales ? stages : []).map((stage) => {
+      const page = pages[stage.id] ?? 0;
+      return {
+        queryKey: [
+          "commercial-workspace",
+          companyId,
+          me?.id,
+          "column",
+          stage.id_funnel,
+          stage.id,
+          page,
+        ],
+        queryFn: () => loadStagePage(db, companyId, stage.id_funnel, stage.id, page),
+        staleTime: 15000,
+      };
+    }),
+  });
+  const total = columns.some((c) => !c.data)
+    ? "…"
+    : columns.reduce((sum, c) => sum + (c.data?.total ?? 0), 0);
   const move = useMutation({
     mutationFn: async ({ op, stageId }: { op: Opportunity; stageId: number }) => {
       const { data, error } = await db.rpc("hub_move_opportunity", {
@@ -209,7 +211,7 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
       if (stage && stage.id !== contact.crm_stage_id) promote.mutate({ contact, stage });
       return;
     }
-    const op = opportunities.find((o) => o.id === event.active.id);
+    const op = columns.flatMap((c) => c.data?.cards ?? []).find((o) => o.id === event.active.id);
     const stageId = Number(event.over.id);
     if (op && stageId !== op.stage_id && stages.some((s) => s.id === stageId))
       move.mutate({ op, stageId });
@@ -233,9 +235,9 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
           </div>
           <h1 className="text-2xl font-bold">CRM comercial</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {unified
-              ? `${attendance.length} leads em atendimento · ${opportunities.length} oportunidades neste funil`
-              : `${opportunities.length} oportunidades`}
+            {showAttendance && `${inbox.data?.length ?? "…"} leads em atendimento`}
+            {showAttendance && showSales && " · "}
+            {showSales && `${total} oportunidades neste funil`}
           </p>
         </div>
         <div className="flex gap-3">
@@ -254,11 +256,11 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
           {canCreate && (
             <button
               className={actionClass + " shrink-0 flex items-center gap-2"}
-              disabled={!activeFunnel}
+              disabled={!activeFunnel || creating}
               onClick={() => setCreating(true)}
             >
               <Plus size={16} />
-              Nova oportunidade
+              {creating && choices.isPending ? "Carregando contatos…" : "Nova oportunidade"}
             </button>
           )}
         </div>
@@ -282,6 +284,11 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
           )}
         </div>
       )}
+      {showAttendance && inbox.isError && (
+        <button className={secondaryClass} onClick={() => inbox.refetch()}>
+          Falha ao carregar atendimento. Tentar novamente
+        </button>
+      )}
       {!activeFunnel && !unified ? (
         <Notice title="Nenhum funil comercial disponível">
           Solicite a configuração do módulo ao administrador.
@@ -304,13 +311,17 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
                 />
               ))}
             {(!unified || view !== "Atendimento IA") &&
-              stages.map((stage) => (
+              stages.map((stage, index) => (
                 <Column
                   key={stage.id}
                   group={unified ? "Vendas" : undefined}
                   stage={stage}
-                  opportunities={opportunities.filter((o) => o.stage_id === stage.id)}
-                  contacts={query.data.contacts}
+                  opportunities={columns[index].data?.cards ?? []}
+                  total={columns[index].data?.total}
+                  failed={columns[index].isError}
+                  retry={() => columns[index].refetch()}
+                  page={pages[stage.id] ?? 0}
+                  setPage={(page) => setPages((prev) => ({ ...prev, [stage.id]: page }))}
                   members={query.data.members}
                   disabled={move.isPending}
                 />
@@ -318,16 +329,21 @@ function CommercialWorkspace({ companyId }: { companyId: number }) {
           </div>
         </DndContext>
       )}
-      {canCreate && activeFunnel && (
+      {creating && choices.isError && (
+        <Notice title="Falha ao carregar contatos">
+          <button className={secondaryClass} onClick={() => setCreating(false)}>
+            Fechar
+          </button>
+        </Notice>
+      )}
+      {canCreate && activeFunnel && creating && choices.isSuccess && (
         <NewOpportunity
           key={creating ? "open" : "closed"}
           open={creating}
           onClose={() => setCreating(false)}
           companyId={companyId}
           funnel={activeFunnel}
-          contacts={query.data.contacts.filter(
-            (c) => !opportunities.some((o) => o.lead_id === c.id),
-          )}
+          contacts={choices.data}
           members={query.data.members}
           defaultAssignee={me?.id_empresa === companyId ? me.id : ""}
         />
@@ -344,14 +360,22 @@ function Column({
   stage,
   group,
   opportunities,
-  contacts,
+  total,
+  page,
+  setPage,
+  failed,
+  retry,
   members,
   disabled,
 }: {
   stage: Stage;
   group?: string;
-  opportunities: Opportunity[];
-  contacts: SalesContact[];
+  opportunities: BoardCard[];
+  total?: number;
+  page: number;
+  setPage: (page: number) => void;
+  failed: boolean;
+  retry: () => void;
   members: Member[];
   disabled: boolean;
 }) {
@@ -368,19 +392,45 @@ function Column({
           <span className="h-2 w-2 rounded-full" style={{ background: stage.cor }} />
           {stage.nome}
         </h2>
-        <span className="rounded-full bg-white px-2 text-xs">{opportunities.length}</span>
+        <span className="rounded-full bg-white px-2 text-xs">{total ?? "…"}</span>
       </header>
       <div className="min-h-52 space-y-3 p-3">
+        {(page > 0 || (total ?? 0) > pageSize) && (
+          <nav
+            aria-label={`Páginas de ${stage.nome}`}
+            className="flex items-center justify-between text-xs"
+          >
+            <button className={secondaryClass} disabled={!page} onClick={() => setPage(page - 1)}>
+              Anterior
+            </button>
+            <span>{page + 1}</span>
+            <button
+              className={secondaryClass}
+              disabled={(page + 1) * pageSize >= (total ?? 0)}
+              onClick={() => setPage(page + 1)}
+            >
+              Próxima
+            </button>
+          </nav>
+        )}
         {opportunities.map((op) => (
           <OpportunityCard
             key={op.id}
             op={op}
-            contact={contacts.find((c) => c.id === op.lead_id)}
+            contact={op.contact ?? undefined}
             member={members.find((m) => m.id === op.assigned_to)}
             disabled={disabled}
           />
         ))}
-        {!opportunities.length && (
+        {failed ? (
+          <button className={secondaryClass} onClick={retry}>
+            Falha ao carregar. Tentar novamente
+          </button>
+        ) : total == null ? (
+          <p className="text-xs">Carregando…</p>
+        ) : null}
+
+        {total === 0 && (
           <p className="py-8 text-center text-xs text-slate-400">Sem oportunidades nesta etapa</p>
         )}
       </div>
@@ -394,7 +444,7 @@ function OpportunityCard({
   disabled,
 }: {
   op: Opportunity;
-  contact?: SalesContact;
+  contact?: BoardCard["contact"];
   member?: Member;
   disabled: boolean;
 }) {
