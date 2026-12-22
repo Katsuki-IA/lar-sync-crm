@@ -226,7 +226,9 @@ function AppShellContent({ children }: { children: ReactNode }) {
                 </span>
               )
             )}
-            {me?.role === "super_admin" && <QualificationInbox userId={me.id} />}
+            {me?.role === "super_admin" && activeEmpresa && (
+              <QualificationInbox key={activeEmpresa.id} userId={me.id} company={activeEmpresa} />
+            )}
             <NotificationsBell />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

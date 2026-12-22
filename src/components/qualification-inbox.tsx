@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 
 type Issue = {
+  company_id: number;
   lead_id: number;
   lead_name: string | null;
   company_name: string;
@@ -23,7 +24,15 @@ type Issue = {
   reason: string;
 };
 
-export function QualificationInbox({ userId }: { userId: string }) {
+export function QualificationInbox({
+  userId,
+  company,
+}: {
+  userId: string;
+  company: { id: number; nome: string | null };
+}) {
+  const companyLabel = company.nome || `Empresa #${company.id}`;
+  const [showAll, setShowAll] = useState(false);
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const inbox = useQuery({
@@ -54,8 +63,9 @@ export function QualificationInbox({ userId }: { userId: string }) {
       await inbox.refetch();
     },
   });
-  const issues = inbox.data ?? [];
-  const visible = issues.filter((i) =>
+  const allIssues = inbox.data ?? [];
+  const issues = allIssues.filter((i) => i.company_id === company.id);
+  const visible = (showAll ? allIssues : issues).filter((i) =>
     [i.company_name, i.lead_name, i.lead_id, i.reason]
       .join(" ")
       .toLocaleLowerCase()
@@ -64,6 +74,7 @@ export function QualificationInbox({ userId }: { userId: string }) {
   return (
     <Dialog
       onOpenChange={() => {
+        setShowAll(false);
         setSelected(null);
         setFilter("");
       }}
@@ -73,7 +84,7 @@ export function QualificationInbox({ userId }: { userId: string }) {
           variant="ghost"
           size="icon"
           className="relative h-11 w-11 shrink-0"
-          title="Envios de qualificados"
+          title={`Envios de qualificados · ${companyLabel}`}
           aria-label={`Envios de qualificados, ${issues.length} pendências`}
         >
           <AlertTriangle
@@ -89,9 +100,29 @@ export function QualificationInbox({ userId }: { userId: string }) {
       <DialogContent className="sm:max-w-xl">
         <DialogTitle>Qualificados sem confirmação no CRM</DialogTitle>
         <DialogDescription>
-          Todas as empresas · Falhas atualizadas a cada minuto. Conferência diária às 8h de
-          Brasília.
+          Falhas atualizadas a cada minuto. Conferência diária às 8h de Brasília.
         </DialogDescription>
+        <div role="group" aria-label="Empresas" className="flex flex-wrap gap-2">
+          {[false, true].map((global) => (
+            <Button
+              key={String(global)}
+              variant={showAll === global ? "default" : "outline"}
+              aria-pressed={showAll === global}
+              size="sm"
+              className="max-w-full"
+              onClick={() => {
+                setSelected(null);
+                setFilter("");
+                setShowAll(global);
+              }}
+            >
+              <span className="truncate">{global ? "Todas as empresas" : companyLabel}</span>
+              {!inbox.isPending && !inbox.isError && (
+                <span>({global ? allIssues.length : issues.length})</span>
+              )}
+            </Button>
+          ))}
+        </div>
         <Input
           aria-label="Filtrar pendências"
           placeholder="Empresa, nome, ID ou motivo"
