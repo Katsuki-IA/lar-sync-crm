@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useActiveEmpresa } from "@/hooks/use-active-empresa";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +22,8 @@ type Issue = {
   company_name: string;
   job_id: string | null;
   can_retry: boolean;
+  can_alert: boolean;
+  review_hint: string | null;
   occurred_at: string;
   reason: string;
 };
@@ -34,7 +38,20 @@ export function QualificationInbox({
   const companyLabel = company.nome || `Empresa #${company.id}`;
   const [showAll, setShowAll] = useState(false);
   const [filter, setFilter] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ id: string; notify: boolean } | null>(null);
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const { empresas, setActiveEmpresaId } = useActiveEmpresa();
+  function openLead(issue: Issue) {
+    if (!empresas.some((e) => e.id === issue.company_id)) {
+      toast.error("Empresa indisponível para o seu perfil.");
+      return;
+    }
+    setSelected(null);
+    setOpen(false);
+    if (company.id !== issue.company_id) setActiveEmpresaId(issue.company_id);
+    void navigate({ to: "/leads/$id", params: { id: String(issue.lead_id) } });
+  }
   const inbox = useQuery({
     queryKey: ["qualified-delivery", userId],
     refetchInterval: 60000,
@@ -46,12 +63,19 @@ export function QualificationInbox({
   });
   const retry = useMutation({
     retry: false,
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.rpc("hub_recover_qualification_silently", { p_job: id });
+    mutationFn: async ({ id, notify }: { id: string; notify: boolean }) => {
+      const { error } = await supabase.rpc(
+        notify ? "hub_recover_qualification_with_alert" : "hub_recover_qualification_silently",
+        { p_job: id },
+      );
       if (error) throw error;
     },
-    onSuccess: () => {
-      toast.success("Envio agendado para o CRM sem alerta no grupo.");
+    onSuccess: (_, { notify }) => {
+      toast.success(
+        notify
+          ? "Envio solicitado. O aviso ao grupo depende da confirmação do CRM."
+          : "Envio agendado para o CRM sem alerta no grupo.",
+      );
     },
     onError: () => {
       toast.error(
@@ -73,7 +97,9 @@ export function QualificationInbox({
   );
   return (
     <Dialog
-      onOpenChange={() => {
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value);
         setShowAll(false);
         setSelected(null);
         setFilter("");
@@ -151,24 +177,41 @@ export function QualificationInbox({
                     timeZone: "America/Sao_Paulo",
                   })}
                 </div>
-                <p className="font-semibold">
-                  #{i.lead_id} · {i.lead_name || "Sem nome"}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold">
+                    #{i.lead_id} · {i.lead_name || "Sem nome"}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="link"
+                    className="h-auto p-0"
+                    onClick={() => openLead(i)}
+                  >
+                    Abrir lead
+                  </Button>
+                </div>
                 <p>{i.reason}</p>
                 {i.can_retry && i.job_id ? (
-                  selected === i.job_id ? (
+                  selected?.id === i.job_id && (!selected.notify || i.can_alert) ? (
                     <div className="rounded-md bg-muted p-3 space-y-2">
                       <p>
                         Confira se o lead já existe no CRM. Esta ação agenda uma tentativa para #
-                        {i.lead_id} da empresa {i.company_name}, sem aviso ao grupo.
+                        {i.lead_id} da empresa {i.company_name}.{" "}
+                        <strong>
+                          {selected.notify
+                            ? "Após a confirmação do CRM, o grupo da empresa receberá o alerta de qualificação."
+                            : "O grupo não será avisado."}
+                        </strong>
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           size="sm"
                           disabled={retry.isPending}
-                          onClick={() => retry.mutate(i.job_id!)}
+                          onClick={() => retry.mutate(selected)}
                         >
-                          Confirmar envio ao CRM
+                          {selected.notify
+                            ? "Confirmar CRM e aviso ao grupo"
+                            : "Confirmar envio só ao CRM"}
                         </Button>
                         <Button
                           size="sm"
@@ -181,17 +224,32 @@ export function QualificationInbox({
                       </div>
                     </div>
                   ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={retry.isPending}
-                      onClick={() => setSelected(i.job_id)}
-                    >
-                      Recuperar sem avisar o grupo
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={retry.isPending}
+                        onClick={() => setSelected({ id: i.job_id!, notify: false })}
+                      >
+                        Recuperar sem avisar o grupo
+                      </Button>
+                      {i.can_alert && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={retry.isPending}
+                          onClick={() => setSelected({ id: i.job_id!, notify: true })}
+                        >
+                          Recuperar e avisar o grupo
+                        </Button>
+                      )}
+                    </div>
                   )
                 ) : (
-                  <p className="text-xs text-muted-foreground">Requer revisão manual</p>
+                  <p className="text-xs text-muted-foreground">
+                    Requer revisão manual.{" "}
+                    {i.review_hint || "Abra o lead e confira o histórico e o CRM antes de enviar."}
+                  </p>
                 )}
               </div>
             ))}

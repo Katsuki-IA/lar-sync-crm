@@ -7837,6 +7837,7 @@ export type Database = {
     Functions: {
       hub_qualification_inbox: { Args: Record<PropertyKey, never>; Returns: Json }
       hub_recover_qualification_silently: { Args: { p_job: string }; Returns: undefined }
+      hub_recover_qualification_with_alert: { Args: { p_job: string }; Returns: undefined }
       accept_followup_attempt_v2: {
         Args: {
           p_attempt_id: number
