@@ -13,20 +13,15 @@ const node=key=>nodes.find(n=>n.name===key);
 const wire=key=>({main:[[{node:key,type:'main',index:0}]]});
 assert.equal(id,'EYvXhZTBgM9qi2pp');
 assert(original.active && original.activeVersionId===original.versionId && settings.errorWorkflow);
-assert.equal(node(update).parameters.tableId,'lead');
-assert.deepEqual(connections[update],wire(fallback));
-assert.deepEqual(connections[fallback],wire('Get Rules'));
-assert(!nodes.some(n=>JSON.stringify(n.parameters).includes(fallback)));
-assert(!node(check) && !node(found));
-
-const guardLookup=function($json,$){
+const guardLookup=function($json){
   if (!$json.id || !$json.id_empresa) {
     const start=$('Start Service Agent').first().json;
     throw new Error('Cadastro não localizado. Empresa '+Number(start.Empresa?.id || start.Lead?.id_empresa || 0)+' / lead '+Number(start.Lead?.id || 0));
   }
   return {json:$json};
 };
-const parameters=function($){
+// n8n allows $('node'), but rejects passing the bare $ helper as an argument.
+const parameters=function(){
   const lead=$('Recarrega Lead').first().json;
   const start=$('Start Service Agent').first().json;
   const company=Number(lead.id_empresa), key=Number(lead.id);
@@ -47,8 +42,23 @@ const confirm=function($json){
   return {json:$json};
 };
 const codeNode=(name,id,position,fn)=>({name,id,position,type:'n8n-nodes-base.code',typeVersion:2,
-  parameters:{mode:'runOnceForEachItem',jsCode:'return ('+fn.toString()+')($json, $);'}});
+  parameters:{mode:'runOnceForEachItem',jsCode:'return ('+fn.toString()+')($json);'}});
 const db=node(lookup);
+const replacement='={{ ('+parameters.toString()+')() }}';
+const tool=node('save_tipo_agendamento');
+if(node(check)){
+  assert.equal(node(update).parameters.query.trim().replaceAll('\r',''),sql.replaceAll('\r',''));
+  assert.deepEqual(connections[update],wire(check));
+  assert.deepEqual(connections[check],wire('Get Rules'));
+  node(update).parameters.options.queryReplacement=replacement;
+  node(found).parameters=codeNode(found,null,null,guardLookup).parameters;
+  node(check).parameters=codeNode(check,null,null,confirm).parameters;
+}else{
+assert.equal(node(update).parameters.tableId,'lead');
+assert.deepEqual(connections[update],wire(fallback));
+assert.deepEqual(connections[fallback],wire('Get Rules'));
+assert(!nodes.some(n=>JSON.stringify(n.parameters).includes(fallback)));
+assert(!node(found));
 assert(db.credentials.postgres);
 db.alwaysOutputData=true;
 nodes.push(codeNode(found,randomUUID(),[db.position[0]+110,db.position[1]-160],guardLookup));
@@ -57,17 +67,17 @@ connections[lookup]=wire(found);
 const status=node(update);
 nodes[nodes.indexOf(status)]={name:update,id:status.id,position:status.position,
   type:db.type,typeVersion:db.typeVersion,credentials:db.credentials,alwaysOutputData:true,
-  parameters:{operation:'executeQuery',query:sql,options:{queryReplacement:'={{ ('+parameters.toString()+')($) }}'}}};
+  parameters:{operation:'executeQuery',query:sql,options:{queryReplacement:replacement}}};
 const old=node(fallback);
 nodes[nodes.indexOf(old)]=codeNode(check,old.id,old.position,confirm);
 connections[update]=wire(check);
 connections[check]=connections[fallback];
 delete connections[fallback];
-const tool=node('save_tipo_agendamento');
 assert.equal(tool.parameters.filters.conditions[0].keyName,'id');
 tool.parameters.matchType='allFilters';
 tool.parameters.filters.conditions.push({keyName:'id_empresa',condition:'eq',keyValue:"={{ $('Recarrega Lead').first().json.id_empresa }}"});
 
+}
 function verify(w){
   const find=k=>w.nodes.find(n=>n.name===k);
   for(const n of nodes) assert.deepEqual(find(n.name)?.parameters,n.parameters,n.name);
@@ -75,8 +85,9 @@ function verify(w){
   assert.equal(find(update).alwaysOutputData,true);
   assert.equal(find(lookup).alwaysOutputData,true);
   assert.equal(find(update).credentials.postgres.id,db.credentials.postgres.id);
-  for(const n of original.nodes.filter(n=>![lookup,update,fallback,tool.name].includes(n.name)))
+  for(const n of original.nodes.filter(n=>![lookup,update,fallback,tool.name,found,check].includes(n.name)))
     assert.deepEqual(find(n.name).parameters,n.parameters,n.name);
+  assert.doesNotMatch(find(update).parameters.options.queryReplacement,/\$(?!\()/);
   const args=Function('$','return '+find(update).parameters.options.queryReplacement.slice(3,-2));
   const load=Function('$json','$',find(found).parameters.jsCode);
   const validate=Function('$json','$',find(check).parameters.jsCode);
@@ -98,6 +109,43 @@ function verify(w){
 }
 verify(flow);
 console.log('Validated lookup, tenant, status and downstream connections',flow.versionId);
+// Exercise n8n's own expression parser and Postgres parameter binding. Only
+// synthetic constants enter this flow. The query touches no application table.
+if(process.argv.includes('--smoke')){
+  const base=process.env.N8N_API_URL;
+  assert.equal(base,'https://n8n2.katsuki.com.br');
+  const path='visit-expression-'+randomUUID();
+  const call=async(method,suffix='',body)=>{
+    const res=await fetch(base+'/api/v1/workflows'+suffix,{method,redirect:'error',
+      headers:{'X-N8N-API-KEY':process.env.N8N_API_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    assert(res.ok,method+' '+res.status);
+    return res.json();
+  };
+  const testNodes=[
+    {name:'Probe',id:randomUUID(),webhookId:randomUUID(),position:[0,0],type:'n8n-nodes-base.webhook',typeVersion:2,
+      parameters:{httpMethod:'POST',path,responseMode:'lastNode',options:{}}},
+    codeNode('Start Service Agent',randomUUID(),[200,0],function(){return {json:{Empresa:{id:901},Lead:{id:99001,id_empresa:901}}}}),
+    codeNode(lookup,randomUUID(),[400,0],function($json){return {json:$json.Lead}}),
+    structuredClone(node(found)),structuredClone(node(update)),structuredClone(node(check))
+  ];
+  testNodes[4].parameters.query="select $1::bigint as expected_id,$2::bigint as expected_company,$1::bigint as id,$2::bigint as id_empresa,'agendando' as status,'Presencial' as tipo_agendamento";
+  const links=Object.fromEntries(testNodes.slice(1).map((n,i)=>[testNodes[i].name,wire(n.name)]));
+  const test=await call('POST','',{name:path,nodes:testNodes,connections:links,settings:{executionOrder:'v1'}});
+  assert(test.id && test.name===path && test.id!==id);
+  try{
+    await call('POST','/'+test.id+'/activate',{});
+    const response=await fetch(base+'/webhook/'+path,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:'{}'});
+    const result=await response.json();
+    assert.equal(Number(result.id),99001);
+    assert.equal(Number(result.id_empresa),901);
+    assert.equal(result.status,'agendando');
+    console.log('n8n expression and read-only Postgres probe passed',test.id);
+  }finally{
+    await call('POST','/'+test.id+'/deactivate',{});
+    await call('DELETE','/'+test.id);
+    console.log('Probe removed',test.id);
+  }
+}
 if(process.argv.includes('--apply')){
   assert.equal(process.env.N8N_API_URL,'https://n8n2.katsuki.com.br');
   async function api(method='GET',suffix='',body){
