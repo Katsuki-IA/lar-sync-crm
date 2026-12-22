@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
             results.push({ id: job.id, status: prepared?.action ?? "skipped" });
             continue;
           }
-          dispatchPayload = prepared.payload;
+          dispatchPayload = { ...prepared.payload, dispatchJobId: job.id };
         }
         const headers: Record<string, string> = { "Content-Type": "application/json" };
         if (internalSecret) {
@@ -121,9 +121,9 @@ Deno.serve(async (req) => {
         const response = await fetch(`${supabaseUrl}/functions/v1/external-crms-dispatch`, {
           method: "POST",
           headers,
-          body: JSON.stringify(dispatchPayload ?? {
-            leadId: job.crm_lead_id,
-            idEmpresa: job.id_empresa,
+          body: JSON.stringify({
+            ...(dispatchPayload ?? { leadId: job.crm_lead_id, idEmpresa: job.id_empresa }),
+            kommoRetryCheck: job.attempts > 1,
           }),
         });
         const responsePayload = await parseResponse(response);

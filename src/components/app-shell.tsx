@@ -24,6 +24,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { getInitials, colorFromString } from "@/lib/lead-visuals";
 import { NotificationsBell } from "@/components/notifications-bell";
+import { QualificationInbox } from "@/components/qualification-inbox";
 import { ActiveEmpresaProvider, useActiveEmpresa } from "@/hooks/use-active-empresa";
 import {
   Dialog,
@@ -225,6 +226,7 @@ function AppShellContent({ children }: { children: ReactNode }) {
                 </span>
               )
             )}
+            {me?.role === "super_admin" && <QualificationInbox userId={me.id} />}
             <NotificationsBell />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
