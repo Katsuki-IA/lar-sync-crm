@@ -11,13 +11,14 @@ begin
  jsonb_build_object('nome','Tarefa','data',d+time '13:00','data_cancelamento','cancelado')) end))
  into a from generate_series(1,16) g;
  select * into rep from private.ar_daily_summary(a,d+time '08:15');
- if rep.active<>13 or cardinality(rep.highlights)<>10 or rep.highlights[1]<>13 or rep.highlights[2]<>12
+ if rep.active<>13 or rep.highlights is distinct from array[13,12,11,10,9]::bigint[]
  or rep.msg not like '%Fora da carteira ativa, 1 em Venda realizada e 1 em Descartado.%'
  or rep.msg not like '%8 a 30 dias: 1%' or rep.msg not like '%Registro há até 7 dias: 1%'
  or rep.msg not like '%revisar os 11 casos%https://wa.me/5541999991234%' or rep.msg ~ '[📥✅🟡🔴⚪💬—]'
  or rep.msg like '%Cliente 16%' then raise exception 'priorities';end if;
- select * into strict rep from private.ar_daily_summary(a,d+time '08:15') offset 1;
- if rep.highlights<>array[3]::bigint[] or rep.msg not like '%Parte 2 de 2%Telefone indisponível%' then raise exception 'continuation';end if;
+ if rep.msg not like '%Ainda restam outros 6 leads. Acesse o CRM para conferir.%'
+ or rep.msg like '%Parte %' or exists(select from private.ar_daily_summary(a,d+time '08:15') offset 1)
+ then raise exception 'single report';end if;
  delete from private.ar_daily_extra where day=d;
  insert into net._http_response(id,status_code,content) values(-3180815,200,
  jsonb_build_object('codigo',200,'total',17,'offset',0,'leads',a)::text);
@@ -34,7 +35,7 @@ begin
  if not exists(select from net.http_request_queue h,private.ar_pilot p where h.id=req
  and convert_from(h.body,'UTF8')::jsonb->>'number'=p.destination) then raise exception 'recipient';end if;
  if private.ar_daily_tick(true)<>'already queued' then raise exception 'duplicate';end if;
- if (select count(*) from private.ar_daily_extra where day=d and part=2)<>1 then raise exception 'missing part';end if;
+ if exists(select from private.ar_daily_extra where day=d) then raise exception 'extra part';end if;
 end $$;
 select true passed;
 rollback;

@@ -19,7 +19,15 @@ it("usa dois-pontos nos indicadores, nas etapas e na prioridade do resumo diári
   const rows = [
     { ...a, total: 58, recent: 58, critical: 0, stage_name: "Em Atendimento" },
     { ...a, stage: 9, total: 2, recent: 2, critical: 0, stage_name: "Visita Agendada" },
-    { ...a, stage: 12, total: 42, recent: 4, overdue: 38, critical: 0, stage_name: "Follow-Up 15 Dias" },
+    {
+      ...a,
+      stage: 12,
+      total: 42,
+      recent: 4,
+      overdue: 38,
+      critical: 0,
+      stage_name: "Follow-Up 15 Dias",
+    },
     { ...a, stage: 17, total: 2, critical: 2, stage_name: "Leads Vencidos do Corretor" },
     { ...a, stage: 6, total: 2 },
     { ...a, stage: 3, total: 858 },
@@ -56,6 +64,27 @@ it("lista apenas os casos ativos do corretor acima de 30 dias, do mais antigo ao
   expect(text).not.toContain("cvcrm.com.br");
   expect(preview(rows, "hoje")).not.toContain("wa.me");
   expect(preview(rows, "hoje")).not.toContain("Lead #");
+});
+it("limita a cinco prioridades por resumo, inclusive na equipe inteira", () => {
+  const priorities = Array.from({ length: 6 }, (_, i) => ({
+    id: i + 1,
+    days: 31 + i,
+    date: "01/10/2026",
+    phone: "41999991234",
+  }));
+  const rows = [
+    { ...a, priorities, total: 6, critical: 6 },
+    { ...b, priorities: [{ ...priorities[0], id: 7, days: 90 }], recent: 0, critical: 1 },
+  ];
+  const team = preview(rows, "hoje");
+  const own = preview(rows, "hoje", 222);
+  expect(team.match(/Lead #\d+/g)).toEqual([7, 6, 5, 4, 3].map((id) => "Lead #" + id));
+  expect(team).toContain("Corretor: Cláudio");
+  expect(team).not.toContain("wa.me");
+  expect(team).toContain("Ainda restam outros 2 leads.");
+  expect(own).toContain("Ainda resta 1 lead.");
+  expect(own.match(/wa.me\//g)).toHaveLength(5);
+  expect(own).not.toContain("Parte ");
 });
 it("separa vendas e descartes dos prazos", () =>
   expect(totals([a, b, { ...a, stage: 3 }, { ...a, stage: 6 }])).toMatchObject({

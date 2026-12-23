@@ -113,19 +113,29 @@ export function preview(rows: Row[], day: string, broker?: number) {
         (t.critical === 1 ? "o único caso" : "os " + t.critical + " casos") +
         " com mais de 30 dias sem registro.",
     );
-    if (broker !== undefined) {
+    {
       const cases = selected
         .filter((r) => r.stage !== 3 && r.stage !== 6)
-        .flatMap((r) => (r.priorities ?? []).map((item) => ({ ...item, stage: r.stage_name })))
+        .flatMap((r) =>
+          (r.priorities ?? []).map((item) => ({ ...item, stage: r.stage_name, owner: r.label })),
+        )
         .filter((item) => item.days > 30 && Number.isSafeInteger(item.id) && item.id > 0)
         .sort((a, b) => b.days - a.days || a.id - b.id);
       if (cases.length === t.critical) {
-        for (const item of cases)
+        for (const item of cases.slice(0, 5))
           lines.push(
             "",
             "Lead #" + item.id + " · " + item.days + " dias · " + item.stage,
             "Último registro em " + item.date,
-            whatsapp(item.phone),
+            broker === undefined ? "Corretor: " + item.owner : whatsapp(item.phone),
+          );
+        const remaining = cases.length - 5;
+        if (remaining > 0)
+          lines.push(
+            "",
+            (remaining === 1
+              ? "Ainda resta 1 lead."
+              : "Ainda restam outros " + remaining + " leads.") + " Acesse o CRM para conferir.",
           );
       } else lines.push("Lista indisponível nesta leitura. Consulte a carteira no CV.");
     }
