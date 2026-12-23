@@ -18,14 +18,21 @@ Deno.serve(async (req) => {
   if (options) return options;
 
   return withErrorHandling(async () => {
-    const { formId, empreendimentoId, funnelId, mapping, modalidadeNegociacao } =
-      (await req.json()) as {
-        formId?: string;
-        empreendimentoId?: number;
-        funnelId?: number;
-        mapping?: MappingInput[];
-        modalidadeNegociacao?: string;
-      };
+    const {
+      formId,
+      empreendimentoId,
+      funnelId,
+      mapping,
+      modalidadeNegociacao,
+      recoverPreviousLeads,
+    } = (await req.json()) as {
+      formId?: string;
+      empreendimentoId?: number;
+      funnelId?: number;
+      mapping?: MappingInput[];
+      recoverPreviousLeads?: boolean;
+      modalidadeNegociacao?: string;
+    };
 
     if (!formId || typeof formId !== "string") {
       throw new Error("Formulário Meta ausente");
@@ -142,6 +149,7 @@ Deno.serve(async (req) => {
       .update({
         id_empreendimento: empreendimento.id,
         id_funnel: funnel.id,
+        recover_previous_leads: recoverPreviousLeads === true,
         ...(modalidadeNegociacao !== undefined
           ? { modalidade_negociacao: modalidadeNegociacao }
           : {}),

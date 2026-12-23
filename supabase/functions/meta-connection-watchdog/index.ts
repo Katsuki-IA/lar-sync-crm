@@ -1,3 +1,4 @@
+import { recoverySince } from "../_shared/meta-window.ts";
 import {
   createSupabaseAdmin,
   ensureMetaPageLeadgenSubscription,
@@ -41,19 +42,6 @@ function safeEqual(left: string, right: string) {
     difference |= leftBytes[index] ^ rightBytes[index];
   }
   return difference === 0;
-}
-
-function hoursAgo(hours: number) {
-  return new Date(Date.now() - hours * 60 * 60 * 1000);
-}
-
-function getRecoverySince(lastRecoveredAt: string | null) {
-  const lastRecovery = lastRecoveredAt ? new Date(lastRecoveredAt) : null;
-  if (lastRecovery && !Number.isNaN(lastRecovery.getTime())) {
-    // Pequena sobreposicao protege contra atrasos de entrega e diferencas de relogio.
-    return new Date(lastRecovery.getTime() - 2 * 60 * 60 * 1000);
-  }
-  return hoursAgo(72);
 }
 
 async function writeEvent(args: {
@@ -157,7 +145,7 @@ Deno.serve((req) =>
         const { data: forms, error: formsError } = await supabaseAdmin
           .from("crm_meta_forms")
           .select(
-            "form_id,form_name,page_id,page_name,page_access_token,id_empreendimento,id_funnel,last_recovered_at",
+            "form_id,form_name,page_id,page_name,page_access_token,id_empreendimento,id_funnel,last_recovered_at,recovery_start_at",
           )
           .eq("id_empresa", connection.id_empresa)
           .eq("connection_id", connection.id)
@@ -253,7 +241,7 @@ Deno.serve((req) =>
           }
 
           for (const form of forms ?? []) {
-            const since = getRecoverySince(form.last_recovered_at);
+            const since = recoverySince(form.last_recovered_at, form.recovery_start_at);
             const recovery = await recoverMetaLeadsForForm({
               supabaseAdmin,
               idEmpresa: connection.id_empresa,
@@ -314,7 +302,7 @@ Deno.serve((req) =>
         connection.last_error
       ) {
         // A validacao leve nao deve apagar uma falha de formulario/webhook antes
-        // que a recuperacao diaria confirme que o acesso voltou ao normal.
+        // que a recuperacao automatica confirme que o acesso voltou ao normal.
         problems.push(connection.last_error);
       }
 

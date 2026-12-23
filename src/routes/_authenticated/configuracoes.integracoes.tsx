@@ -205,6 +205,7 @@ function PrimaryIntegrations() {
   const [drawerView, setDrawerView] = useState<MetaDrawerView>("account");
   const [selectedPageId, setSelectedPageId] = useState<string | null>(null);
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
+  const [recoverPreviousLeads, setRecoverPreviousLeads] = useState(false);
   const [pageSearch, setPageSearch] = useState("");
   const [formSearch, setFormSearch] = useState("");
   const [fieldMapping, setFieldMapping] = useState<Record<string, string>>({});
@@ -349,6 +350,7 @@ function PrimaryIntegrations() {
 
   const selectedPage = pages.find((page) => page.pageId === selectedPageId) ?? null;
   const selectedForm = forms.find((form) => form.form_id === selectedFormId) ?? null;
+  const firstMapping = selectedForm && (!selectedForm.id_empreendimento || !selectedForm.id_funnel);
   const selectedPageForms = forms
     .filter((form) => form.page_id === selectedPageId)
     .filter((form) => {
@@ -581,6 +583,7 @@ function PrimaryIntegrations() {
   };
 
   const handleEditFormMapping = (form: MetaForm) => {
+    setRecoverPreviousLeads(false);
     setSelectedFormId(form.form_id);
     setFieldMapping({});
     setSelectedEmpreendimentoId("");
@@ -605,6 +608,7 @@ function PrimaryIntegrations() {
     try {
       setSavingMapping(true);
       await saveMetaFieldMapping({
+        recoverPreviousLeads: Boolean(firstMapping && recoverPreviousLeads),
         modalidadeNegociacao: formNegotiation,
         formId: selectedFormId,
         empreendimentoId,
@@ -1267,6 +1271,28 @@ function PrimaryIntegrations() {
                     </div>
 
                     <div className="rounded-lg border p-4" style={{ borderColor: "var(--border)" }}>
+                      {firstMapping && (
+                        <div className="mb-4 space-y-1 border-b pb-4">
+                          <Label className="flex items-center gap-2" htmlFor="meta-previous-leads">
+                            <Checkbox
+                              id="meta-previous-leads"
+                              checked={recoverPreviousLeads}
+                              onCheckedChange={(checked) =>
+                                setRecoverPreviousLeads(checked === true)
+                              }
+                              disabled={savingMapping}
+                              aria-describedby="meta-previous-hint"
+                            />
+                            Recuperar também os leads das 72 horas anteriores
+                          </Label>
+                          <p id="meta-previous-hint" className="pl-6 text-xs text-muted-foreground">
+                            {recoverPreviousLeads
+                              ? "Os leads anteriores poderão entrar em atendimento na próxima recuperação."
+                              : "Somente leads criados a partir do salvamento deste mapeamento entrarão automaticamente."}{" "}
+                            O Hub verifica a cada 2 horas se faltou algum lead novo.
+                          </p>
+                        </div>
+                      )}
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                           <Label className="text-xs text-muted-foreground">Obrigatórios</Label>

@@ -100,6 +100,7 @@ export type MetaFormFieldsResult = {
 };
 
 export type MetaSaveFieldMappingInput = {
+  recoverPreviousLeads?: boolean;
   modalidadeNegociacao: NegotiationMode;
   formId: string;
   empreendimentoId: number;

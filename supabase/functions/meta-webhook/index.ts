@@ -1,3 +1,4 @@
+import { withinFormWindow } from "../_shared/meta-window.ts";
 import { createSupabaseAdmin, getMetaConfig, jsonResponse } from "../_shared/meta.ts";
 import {
   createMetaFieldValueMap,
@@ -209,7 +210,7 @@ async function processLeadgenEvent(args: {
   const { data: form, error: formError } = await supabaseAdmin
     .from("crm_meta_forms")
     .select(
-      "id_empresa,form_id,form_name,page_id,page_name,page_access_token,id_empreendimento,id_funnel,connection_id",
+      "id_empresa,form_id,form_name,page_id,page_name,page_access_token,id_empreendimento,id_funnel,connection_id,recovery_start_at",
     )
     .eq("form_id", formId)
     .eq("page_id", pageId)
@@ -259,6 +260,10 @@ async function processLeadgenEvent(args: {
   }
   if (lead.form_id && lead.form_id !== formId) {
     throw new Error(`Lead ${leadId} pertence a outro formulário`);
+  }
+
+  if (!withinFormWindow(form.recovery_start_at, lead.created_time, args.value.created_time)) {
+    return { ignored: true, inserted: false, leadId: null, idEmpresa: form.id_empresa };
   }
 
   const { data: mappings, error: mappingError } = await supabaseAdmin

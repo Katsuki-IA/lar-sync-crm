@@ -2190,6 +2190,8 @@ export type Database = {
           id_empresa: number
           id_funnel: number | null
           last_recovered_at: string | null
+          recover_previous_leads: boolean
+          recovery_start_at: string | null
           leads_count: number | null
           modalidade_negociacao: string
           page_access_token: string | null
@@ -2211,6 +2213,8 @@ export type Database = {
           id_empresa: number
           id_funnel?: number | null
           last_recovered_at?: string | null
+          recover_previous_leads?: boolean
+          recovery_start_at?: string | null
           leads_count?: number | null
           modalidade_negociacao?: string
           page_access_token?: string | null
@@ -2231,6 +2235,8 @@ export type Database = {
           id_empresa?: number
           id_funnel?: number | null
           last_recovered_at?: string | null
+          recover_previous_leads?: boolean
+          recovery_start_at?: string | null
           leads_count?: number | null
           modalidade_negociacao?: string
           page_access_token?: string | null
