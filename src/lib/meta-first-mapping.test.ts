@@ -5,7 +5,10 @@ import { test, expect } from "vitest";
 test("a janela da Meta é definida no primeiro mapeamento e sobrevive à edição", async () => {
   const db = new PGlite();
   try {
-    const migration = readFileSync("supabase/migrations/20261223130051_meta_form_recovery_start.sql", "utf8");
+    const migration = readFileSync(
+      "supabase/migrations/20261223130051_meta_form_recovery_start.sql",
+      "utf8",
+    );
     await db.exec(`
       create schema private;
       create table crm_meta_forms (
